@@ -1,29 +1,58 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import {
   hasDismissedOnboarding,
   saveOnboardingDismissed,
 } from "@/lib/brief/onboarding-preference";
 
+const ONBOARDING_EVENT = "briefready-onboarding-change";
+
+function subscribeOnboarding(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handler = () => callback();
+  window.addEventListener("storage", handler);
+  window.addEventListener(ONBOARDING_EVENT, handler);
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(ONBOARDING_EVENT, handler);
+  };
+}
+
+function getOnboardingDismissedSnapshot(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return hasDismissedOnboarding(window.localStorage);
+  } catch {
+    return true;
+  }
+}
+
+function getOnboardingDismissedServerSnapshot(): boolean {
+  return true;
+}
 
 interface GuidedOnboardingCardProps {
   onLoadSample: () => void;
 }
 
 export function GuidedOnboardingCard({ onLoadSample }: GuidedOnboardingCardProps) {
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    setVisible(!hasDismissedOnboarding(window.localStorage));
-  }, []);
+  const dismissed = useSyncExternalStore(
+    subscribeOnboarding,
+    getOnboardingDismissedSnapshot,
+    getOnboardingDismissedServerSnapshot
+  );
 
   function dismiss() {
-    saveOnboardingDismissed(window.localStorage);
-    setVisible(false);
+    try {
+      saveOnboardingDismissed(window.localStorage);
+      window.dispatchEvent(new Event(ONBOARDING_EVENT));
+    } catch {
+      // Ignore storage errors cleanly.
+    }
   }
 
-  if (!visible) return null;
+  if (dismissed) return null;
 
   return (
     <section

@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   hasDismissedOnboarding,
   saveOnboardingDismissed,
-} from "../brief/onboarding-preference";
+} from "../brief/onboarding-preference.ts";
 
 test("onboarding is visible when no dismissal preference exists", () => {
   assert.equal(hasDismissedOnboarding({ getItem: () => null }), false);
