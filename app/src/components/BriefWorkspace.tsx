@@ -6,6 +6,7 @@ import { DeliverablesCard } from "@/components/DeliverablesCard";
 import { EditableListCard } from "@/components/EditableListCard";
 import { EvidenceLedgerCard } from "@/components/EvidenceLedgerCard";
 import { ScopeRippleMap } from "@/components/ScopeRippleMap";
+import { ScopeCompletenessCard } from "@/components/ScopeCompletenessCard";
 import {
   formatElapsedSeconds,
   getAnalysisStageLabel,
@@ -645,6 +646,8 @@ export function BriefWorkspace() {
                     {brief.originalRequest}
                   </blockquote>
                 </section>
+
+                <ScopeCompletenessCard brief={brief} />
 
                 {/* Evidence-Linked Scope Ledger */}
                 <EvidenceLedgerCard
