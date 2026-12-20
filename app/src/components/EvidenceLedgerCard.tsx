@@ -137,12 +137,16 @@ export function EvidenceLedgerCard({
                 </button>
               </div>
 
-              {item.evidenceVerified && item.evidenceQuote && (
+              {item.evidenceVerified && item.evidenceQuote ? (
                 <div
                   className={`mt-1.5 ml-3.5 rounded-md border px-2.5 py-1.5 text-xs ${styles.quoteBg}`}
                 >
                   <span className="font-semibold">Verified quote:</span>{" "}
                   <span className="italic">&ldquo;{item.evidenceQuote}&rdquo;</span>
+                </div>
+              ) : (
+                <div className="mt-1.5 ml-3.5 inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                  Unverified — source evidence not confirmed
                 </div>
               )}
             </li>
