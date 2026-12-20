@@ -21,11 +21,61 @@ const NonEmptyStringArraySchema = z.array(z.string().trim().min(1));
 
 export const AIModelOutputSchema = z.object({
   summary: z.string().trim().min(1),
-  confirmedRequirements: NonEmptyStringArraySchema.min(1),
-  unclearRequirements: NonEmptyStringArraySchema,
-  missingDecisions: NonEmptyStringArraySchema,
+  targetTimeline: z.string().trim().min(1).optional(),
+  targetBudget: z.string().trim().min(1).optional(),
+  confirmedRequirements: z
+    .array(
+      z.object({
+        text: z.string().trim().min(1),
+        evidenceQuote: z.string().trim().min(1),
+      })
+    )
+    .min(1),
+  unclearRequirements: z.array(
+    z.object({
+      text: z.string().trim().min(1),
+      evidenceQuote: z.string().trim().min(1),
+    })
+  ),
+  missingDecisions: z.array(
+    z.object({
+      text: z.string().trim().min(1),
+      impact: z.number().int().min(1).max(5),
+      dependency: z.number().int().min(1).max(5),
+    })
+  ),
+  scopeRipples: z
+    .array(
+      z.object({
+        source: z.string().trim().min(1),
+        targetArea: z.string().trim().min(1),
+        possibleImpact: z.string().trim().min(1),
+      })
+    )
+    .optional(),
   deliverables: NonEmptyStringArraySchema.min(1),
   clientQuestions: NonEmptyStringArraySchema.min(1),
+});
+
+export const EvidenceItemSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().trim().min(1),
+  evidenceQuote: z.string().nullable().optional(),
+  evidenceVerified: z.boolean().optional(),
+});
+
+export const MissingDecisionItemSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().trim().min(1),
+  impact: z.number().int().min(1).max(5),
+  dependency: z.number().int().min(1).max(5),
+});
+
+export const ScopeRippleItemSchema = z.object({
+  id: z.string().min(1),
+  source: z.string().trim().min(1),
+  targetArea: z.string().trim().min(1),
+  possibleImpact: z.string().trim().min(1),
 });
 
 export const DeliverableItemSchema = z.object({
@@ -37,9 +87,12 @@ export const DeliverableItemSchema = z.object({
 export const ScopeBriefSchema = z.object({
   originalRequest: z.string().min(1),
   summary: z.string(),
-  confirmedRequirements: z.array(z.string()),
-  unclearRequirements: z.array(z.string()),
-  missingDecisions: z.array(z.string()),
+  targetTimeline: z.string(),
+  targetBudget: z.string(),
+  confirmedRequirements: z.array(EvidenceItemSchema),
+  unclearRequirements: z.array(EvidenceItemSchema),
+  missingDecisions: z.array(MissingDecisionItemSchema),
+  scopeRipples: z.array(ScopeRippleItemSchema),
   deliverables: z.array(DeliverableItemSchema),
   clientQuestions: z.array(z.string()),
 });

@@ -46,9 +46,15 @@ describe("AIModelOutputSchema", () => {
   it("validates structured AI model output", () => {
     const valid = AIModelOutputSchema.safeParse({
       summary: "Client wants a customer portal.",
-      confirmedRequirements: ["Customer login"],
-      unclearRequirements: ["What does 'modern' mean?"],
-      missingDecisions: ["Hosting provider"],
+      confirmedRequirements: [
+        { text: "Customer login", evidenceQuote: "customers can log in" },
+      ],
+      unclearRequirements: [
+        { text: "What does 'modern' mean?", evidenceQuote: "modern portal" },
+      ],
+      missingDecisions: [
+        { text: "Hosting provider", impact: 4, dependency: 5 },
+      ],
       deliverables: ["MVP web app"],
       clientQuestions: ["Who are the user roles?"],
     });

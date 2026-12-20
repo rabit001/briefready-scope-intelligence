@@ -1,5 +1,26 @@
 export type AnalysisMode = "ai" | "demo";
 
+export interface EvidenceItem {
+  id: string;
+  text: string;
+  evidenceQuote?: string | null;
+  evidenceVerified?: boolean;
+}
+
+export interface MissingDecisionItem {
+  id: string;
+  text: string;
+  impact: number; // 1-5
+  dependency: number; // 1-5
+}
+
+export interface ScopeRippleItem {
+  id: string;
+  source: string;
+  targetArea: string;
+  possibleImpact: string;
+}
+
 export interface DeliverableItem {
   id: string;
   title: string;
@@ -9,9 +30,12 @@ export interface DeliverableItem {
 export interface ScopeBrief {
   originalRequest: string;
   summary: string;
-  confirmedRequirements: string[];
-  unclearRequirements: string[];
-  missingDecisions: string[];
+  targetTimeline: string;
+  targetBudget: string;
+  confirmedRequirements: EvidenceItem[];
+  unclearRequirements: EvidenceItem[];
+  missingDecisions: MissingDecisionItem[];
+  scopeRipples: ScopeRippleItem[];
   deliverables: DeliverableItem[];
   clientQuestions: string[];
 }

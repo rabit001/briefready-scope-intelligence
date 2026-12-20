@@ -1,8 +1,11 @@
 "use client";
 
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { DecisionPriorityRadar } from "@/components/DecisionPriorityRadar";
 import { DeliverablesCard } from "@/components/DeliverablesCard";
 import { EditableListCard } from "@/components/EditableListCard";
+import { EvidenceLedgerCard } from "@/components/EvidenceLedgerCard";
+import { ScopeRippleMap } from "@/components/ScopeRippleMap";
 import { formatBriefAsMarkdown } from "@/lib/brief/format-brief";
 import {
   clearDraft,
@@ -152,6 +155,20 @@ export function BriefWorkspace() {
     } catch {
       setCopyStatus("error");
     }
+  }
+
+  function handleDownloadBrief() {
+    if (!brief) return;
+    const markdown = formatBriefAsMarkdown(brief, mode);
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "briefready-scope-brief.md";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 
   function handleReset() {
@@ -474,7 +491,27 @@ export function BriefWorkspace() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDownloadBrief}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                    >
+                      <svg
+                        className="h-3.5 w-3.5"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                      >
+                        <path
+                          d="M8 2.5v7.5m0 0L5 7m3 3 3-3M3 12.5h10"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                      Download (.md)
+                    </button>
                     <button
                       type="button"
                       onClick={handleCopyBrief}
@@ -521,6 +558,26 @@ export function BriefWorkspace() {
                   </div>
                 </div>
 
+                {/* Unresolved Metadata Summary */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                      Target Timeline
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-slate-800">
+                      {brief.targetTimeline || "To be confirmed"}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+                    <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                      Target Budget
+                    </p>
+                    <p className="mt-1 text-sm font-semibold text-slate-800">
+                      {brief.targetBudget || "To be confirmed"}
+                    </p>
+                  </div>
+                </div>
+
                 {/* Original Request Quoted Verbatim */}
                 <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
                   <div className="flex items-center justify-between gap-2">
@@ -536,10 +593,10 @@ export function BriefWorkspace() {
                   </blockquote>
                 </section>
 
-                {/* 3 Core Scope Buckets */}
-                <EditableListCard
+                {/* Evidence-Linked Scope Ledger */}
+                <EvidenceLedgerCard
                   title="Confirmed Requirements"
-                  subtitle="Explicitly stated requirements and constraints from the request."
+                  subtitle="Explicitly stated requirements backed by verified source quotations."
                   items={brief.confirmedRequirements}
                   tone="emerald"
                   addPlaceholder="Add confirmed requirement..."
@@ -549,9 +606,9 @@ export function BriefWorkspace() {
                   }
                 />
 
-                <EditableListCard
+                <EvidenceLedgerCard
                   title="Unclear Requirements"
-                  subtitle="Ambiguous, subjective, or unquantified statements that need clarification."
+                  subtitle="Ambiguous or subjective statements linked to their exact source wording."
                   items={brief.unclearRequirements}
                   tone="amber"
                   addPlaceholder="Add unclear item..."
@@ -561,17 +618,14 @@ export function BriefWorkspace() {
                   }
                 />
 
-                <EditableListCard
-                  title="Missing Decisions"
-                  subtitle="Critical product, technical, or commercial decisions not yet made."
+                <DecisionPriorityRadar
                   items={brief.missingDecisions}
-                  tone="rose"
-                  addPlaceholder="Add missing decision..."
-                  emptyMessage="No missing decisions identified."
                   onChange={(missingDecisions) =>
                     updateBrief({ missingDecisions })
                   }
                 />
+
+                <ScopeRippleMap ripples={brief.scopeRipples} />
 
                 {/* Deliverables Checklist */}
                 <DeliverablesCard

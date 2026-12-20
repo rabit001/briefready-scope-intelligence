@@ -16,9 +16,14 @@ describe("analyzeInDemoMode", () => {
     const brief = analyzeInDemoMode(request);
 
     assert.equal(brief.originalRequest, request);
+    assert.equal(brief.targetTimeline, "To be confirmed");
+    assert.equal(brief.targetBudget, "To be confirmed");
     assert.ok(brief.confirmedRequirements.length >= 1);
     assert.ok(brief.unclearRequirements.length >= 1);
     assert.ok(brief.missingDecisions.length >= 1);
+    assert.ok(brief.missingDecisions[0].impact >= 1);
+    assert.ok(brief.missingDecisions[0].dependency >= 1);
+    assert.ok(brief.scopeRipples.length >= 1);
     assert.ok(brief.deliverables.length >= 2);
     assert.ok(brief.clientQuestions.length >= 1);
   });
@@ -27,7 +32,10 @@ describe("analyzeInDemoMode", () => {
     const brief = analyzeInDemoMode(
       "Build a booking app. Budget and hosting aren't decided yet."
     );
-    const joined = brief.missingDecisions.join(" ").toLowerCase();
+    const joined = brief.missingDecisions
+      .map((d) => d.text)
+      .join(" ")
+      .toLowerCase();
     assert.match(joined, /budget/);
     assert.match(joined, /hosting/);
   });
@@ -88,9 +96,22 @@ describe("analyzeScopeRequest", () => {
               message: {
                 content: JSON.stringify({
                   summary: "Agency invoicing portal.",
-                  confirmedRequirements: ["Invoicing dashboard", "PDF export"],
-                  unclearRequirements: ["Branding guidelines"],
-                  missingDecisions: ["Auth method"],
+                  confirmedRequirements: [
+                    {
+                      text: "Invoicing dashboard",
+                      evidenceQuote: "invoicing dashboard",
+                    },
+                    { text: "PDF export", evidenceQuote: "PDF export" },
+                  ],
+                  unclearRequirements: [
+                    {
+                      text: "Branding guidelines",
+                      evidenceQuote: "agency clients",
+                    },
+                  ],
+                  missingDecisions: [
+                    { text: "Auth method", impact: 5, dependency: 4 },
+                  ],
                   deliverables: ["Dashboard UI", "PDF generator"],
                   clientQuestions: ["Do clients need self-serve login?"],
                 }),
@@ -108,10 +129,11 @@ describe("analyzeScopeRequest", () => {
 
     assert.equal(result.mode, "ai");
     assert.equal(result.provider, "openai");
-    assert.deepEqual(result.brief.confirmedRequirements, [
-      "Invoicing dashboard",
-      "PDF export",
-    ]);
+    assert.deepEqual(
+      result.brief.confirmedRequirements.map((r) => r.text),
+      ["Invoicing dashboard", "PDF export"]
+    );
+    assert.equal(result.brief.confirmedRequirements[0].evidenceVerified, true);
   });
 
   it("throws when AI provider returns invalid schema", async () => {

@@ -1,10 +1,34 @@
-import type { AnalysisMode, ScopeBrief } from "../../types/brief.ts";
+import type {
+  AnalysisMode,
+  EvidenceItem,
+  MissingDecisionItem,
+  ScopeBrief,
+} from "../../types/brief.ts";
 
-function formatBullets(items: string[], emptyLabel: string): string {
-  if (items.length === 0) {
-    return `- _${emptyLabel}_`;
-  }
-  return items.map((item) => `- ${item}`).join("\n");
+function formatEvidenceList(items: EvidenceItem[], emptyLabel: string): string {
+  if (items.length === 0) return `- _${emptyLabel}_`;
+  return items
+    .map((item) => {
+      const quote =
+        item.evidenceVerified && item.evidenceQuote
+          ? `\n  - Source quote: "${item.evidenceQuote}"`
+          : "";
+      return `- ${item.text}${quote}`;
+    })
+    .join("\n");
+}
+
+function formatMissingDecisions(items: MissingDecisionItem[]): string {
+  if (items.length === 0) return "- _None identified_";
+  const sorted = [...items].sort(
+    (a, b) => b.impact * b.dependency - a.impact * a.dependency
+  );
+  return sorted
+    .map(
+      (item) =>
+        `- [Priority ${item.impact * item.dependency} = Impact ${item.impact} × Dependency ${item.dependency}] ${item.text}`
+    )
+    .join("\n");
 }
 
 export function formatBriefAsMarkdown(
@@ -12,7 +36,11 @@ export function formatBriefAsMarkdown(
   mode: AnalysisMode | null
 ): string {
   const modeLabel =
-    mode === "ai" ? "AI Analysis" : mode === "demo" ? "Deterministic Demo Mode" : "Draft";
+    mode === "ai"
+      ? "AI Analysis"
+      : mode === "demo"
+      ? "Deterministic Demo Mode"
+      : "Draft";
 
   const quotedRequest = brief.originalRequest
     .split("\n")
@@ -26,6 +54,16 @@ export function formatBriefAsMarkdown(
           .map((item) => `- [${item.completed ? "x" : " "}] ${item.title}`)
           .join("\n");
 
+  const ripplesText =
+    brief.scopeRipples.length === 0
+      ? "- _No scope ripples mapped_"
+      : brief.scopeRipples
+          .map(
+            (r) =>
+              `- **${r.targetArea}** (Possible impact from "${r.source}"): ${r.possibleImpact}`
+          )
+          .join("\n");
+
   const questionsText =
     brief.clientQuestions.length === 0
       ? "1. _No client questions listed_"
@@ -34,18 +72,24 @@ export function formatBriefAsMarkdown(
   return [
     `# Project Scope Brief (${modeLabel})`,
     "",
-    brief.summary ? `**Summary:** ${brief.summary}\n` : "",
+    brief.summary ? `**Summary:** ${brief.summary}` : "",
+    `**Target Timeline:** ${brief.targetTimeline || "To be confirmed"}`,
+    `**Target Budget:** ${brief.targetBudget || "To be confirmed"}`,
+    "",
     "## Original Request",
     quotedRequest,
     "",
-    "## 1. Confirmed Requirements",
-    formatBullets(brief.confirmedRequirements, "None confirmed yet"),
+    "## 1. Confirmed Requirements (Evidence-Linked)",
+    formatEvidenceList(brief.confirmedRequirements, "None confirmed yet"),
     "",
-    "## 2. Unclear Requirements",
-    formatBullets(brief.unclearRequirements, "None flagged"),
+    "## 2. Unclear Requirements (Evidence-Linked)",
+    formatEvidenceList(brief.unclearRequirements, "None flagged"),
     "",
-    "## 3. Missing Decisions",
-    formatBullets(brief.missingDecisions, "None identified"),
+    "## 3. Missing Decisions (Decision Priority Radar)",
+    formatMissingDecisions(brief.missingDecisions),
+    "",
+    "## Scope Ripple Map (Possible Impacts — Not Approved Requirements)",
+    ripplesText,
     "",
     "## Deliverables Checklist",
     deliverablesText,
