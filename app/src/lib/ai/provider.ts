@@ -259,11 +259,14 @@ export function buildGeminiRequest(
   };
 }
 
-async function readSafeProviderError(res: Response): Promise<string> {
+export async function readSafeProviderError(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: { message?: string } };
-    const msg = body?.error?.message?.trim();
-    if (!msg) return "";
+    const raw = body?.error?.message?.trim();
+    if (!raw) return "";
+    const msg = raw
+      .replace(/\bAIza[0-9A-Za-z_-]{10,}\b/g, "[REDACTED_KEY]")
+      .replace(/\bsk-[0-9A-Za-z_-]{10,}\b/g, "[REDACTED_KEY]");
     if (msg.length <= 200) return msg;
     const cut = msg.slice(0, 200);
     const lastSpace = cut.lastIndexOf(" ");

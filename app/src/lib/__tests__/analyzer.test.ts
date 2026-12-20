@@ -6,6 +6,7 @@ import {
   buildGeminiRequest,
   fetchWithTransientRetry,
   parseRetryAfterMs,
+  readSafeProviderError,
   resolveProviderConfig,
 } from "../ai/provider.ts";
 
@@ -321,5 +322,51 @@ describe("analyzeScopeRequest", () => {
     assert.equal(permanentCalls, 1);
     assert.equal(permRes.status, 404);
     assert.equal(parseRetryAfterMs("3"), 3000);
+  });
+
+  it("readSafeProviderError handles short, word-boundary, no-space, empty, and sensitive messages", async () => {
+    const shortRes = new Response(
+      JSON.stringify({ error: { message: "Short error." } }),
+      { status: 400 }
+    );
+    assert.equal(await readSafeProviderError(shortRes), "Short error.");
+
+    const longWords =
+      "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to the documentation page and review your current usage limits carefully before retrying.";
+    const wordRes = new Response(
+      JSON.stringify({ error: { message: longWords } }),
+      { status: 429 }
+    );
+    const wordOut = await readSafeProviderError(wordRes);
+    assert.ok(wordOut.endsWith("..."));
+    assert.ok(wordOut.length <= 203);
+    assert.equal(wordOut.endsWith(" ..."), false);
+
+    const noSpace = "x".repeat(250);
+    const noSpaceRes = new Response(
+      JSON.stringify({ error: { message: noSpace } }),
+      { status: 500 }
+    );
+    assert.equal(
+      await readSafeProviderError(noSpaceRes),
+      `${"x".repeat(200)}...`
+    );
+
+    const emptyRes = new Response(
+      JSON.stringify({ error: { message: "   " } }),
+      { status: 500 }
+    );
+    assert.equal(await readSafeProviderError(emptyRes), "");
+
+    const secretRes = new Response(
+      JSON.stringify({
+        error: { message: "Invalid key AIzaSyFakeKey1234567890 provided." },
+      }),
+      { status: 401 }
+    );
+    assert.equal(
+      await readSafeProviderError(secretRes),
+      "Invalid key [REDACTED_KEY] provided."
+    );
   });
 });
