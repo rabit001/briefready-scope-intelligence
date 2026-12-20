@@ -369,4 +369,82 @@ describe("analyzeScopeRequest", () => {
       "Invalid key [REDACTED_KEY] provided."
     );
   });
+
+  it("selects Groq as primary provider when GROQ_API_KEY and GEMINI_API_KEY are both set", () => {
+    const config = resolveProviderConfig({
+      GROQ_API_KEY: "gsk_test_key",
+      GEMINI_API_KEY: "AIza_test_key",
+    } as unknown as NodeJS.ProcessEnv);
+
+    assert.deepEqual(config, {
+      provider: "groq",
+      apiKey: "gsk_test_key",
+      model: "llama-3.3-70b-versatile",
+    });
+  });
+
+  it("parses and validates a successful Groq response", async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  summary: "Bakery website scope.",
+                  confirmedRequirements: [
+                    {
+                      text: "Display bakery products",
+                      evidenceQuote: "see our products",
+                    },
+                  ],
+                  unclearRequirements: [
+                    {
+                      text: "Modern design is subjective",
+                      evidenceQuote: "modern website",
+                    },
+                  ],
+                  missingDecisions: [
+                    { text: "Hosting", impact: 3, dependency: 4 },
+                  ],
+                  deliverables: ["Bakery website MVP"],
+                  clientQuestions: ["Do you have product photos?"],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as typeof fetch;
+
+    const result = await analyzeScopeRequest(
+      "Build a modern website for our bakery. Customers should be able to see our products.",
+      {
+        GROQ_API_KEY: "gsk_test_key_1234567890",
+      } as unknown as NodeJS.ProcessEnv
+    );
+
+    assert.equal(result.mode, "ai");
+    assert.equal(result.provider, "groq");
+    assert.equal(result.model, "llama-3.3-70b-versatile");
+    assert.equal(result.brief.confirmedRequirements[0].evidenceVerified, true);
+  });
+
+  it("throws sanitized 401 error from Groq without falling back to Demo Mode", async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: { message: "Invalid API Key gsk_secret_1234567890" },
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } }
+      )) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        analyzeScopeRequest("Build a modern website for our bakery.", {
+          GROQ_API_KEY: "gsk_secret_1234567890",
+        } as unknown as NodeJS.ProcessEnv),
+      /Groq request failed with status 401: Invalid API Key \[REDACTED_KEY\]/
+    );
+  });
 });

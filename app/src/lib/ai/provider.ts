@@ -7,7 +7,7 @@ import {
   SCOPE_SYSTEM_PROMPT,
 } from "./prompt.ts";
 
-export type SupportedProvider = "openai" | "anthropic" | "gemini";
+export type SupportedProvider = "groq" | "openai" | "anthropic" | "gemini";
 
 interface ProviderConfig {
   provider: SupportedProvider;
@@ -95,6 +95,15 @@ export function resolveProviderConfig(
 ): ProviderConfig | null {
   const preferred = env.BRIEFREADY_AI_PROVIDER?.trim().toLowerCase();
 
+  if (preferred === "groq") {
+    return env.GROQ_API_KEY?.trim()
+      ? {
+          provider: "groq",
+          apiKey: env.GROQ_API_KEY.trim(),
+          model: env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
+        }
+      : null;
+  }
   if (preferred === "openai") {
     return env.OPENAI_API_KEY?.trim()
       ? {
@@ -123,6 +132,13 @@ export function resolveProviderConfig(
       : null;
   }
 
+  if (env.GROQ_API_KEY?.trim()) {
+    return {
+      provider: "groq",
+      apiKey: env.GROQ_API_KEY.trim(),
+      model: env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
+    };
+  }
   if (env.OPENAI_API_KEY?.trim()) {
     return {
       provider: "openai",
@@ -266,6 +282,7 @@ export async function readSafeProviderError(res: Response): Promise<string> {
     if (!raw) return "";
     const msg = raw
       .replace(/\bAIza[0-9A-Za-z_-]{10,}\b/g, "[REDACTED_KEY]")
+      .replace(/\bgsk_[0-9A-Za-z_-]{10,}\b/g, "[REDACTED_KEY]")
       .replace(/\bsk-[0-9A-Za-z_-]{10,}\b/g, "[REDACTED_KEY]");
     if (msg.length <= 200) return msg;
     const cut = msg.slice(0, 200);
@@ -313,6 +330,56 @@ async function callGemini(
   return text;
 }
 
+async function callGroq(
+  config: ProviderConfig,
+  projectRequest: string
+): Promise<string> {
+  const res = await fetchWithTransientRetry(
+    "https://api.groq.com/openai/v1/chat/completions",
+    () => ({
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.model,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SCOPE_SYSTEM_PROMPT },
+          { role: "user", content: buildScopeUserPrompt(projectRequest) },
+        ],
+      }),
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    })
+  );
+
+  if (!res.ok) {
+    const detail = await readSafeProviderError(res);
+    if (TRANSIENT_STATUS_CODES.has(res.status)) {
+      throw new Error(
+        `Groq is temporarily unavailable (HTTP ${res.status})${
+          detail ? `: ${detail}` : "."
+        } Please try again in a moment.`
+      );
+    }
+    throw new Error(
+      detail
+        ? `Groq request failed with status ${res.status}: ${detail}`
+        : `Groq request failed with status ${res.status}.`
+    );
+  }
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new Error("Groq returned an empty response.");
+  }
+  return content;
+}
+
 export async function analyzeScopeRequest(
   projectRequest: string,
   env: NodeJS.ProcessEnv = process.env
@@ -332,7 +399,9 @@ export async function analyzeScopeRequest(
   }
 
   let rawOutput: string;
-  if (config.provider === "openai") {
+  if (config.provider === "groq") {
+    rawOutput = await callGroq(config, projectRequest);
+  } else if (config.provider === "openai") {
     rawOutput = await callOpenAI(config, projectRequest);
   } else if (config.provider === "anthropic") {
     rawOutput = await callAnthropic(config, projectRequest);
