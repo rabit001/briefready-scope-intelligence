@@ -230,7 +230,7 @@ export function BriefWorkspace() {
     <div className="min-h-screen flex flex-col">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
               <svg
@@ -413,7 +413,7 @@ export function BriefWorkspace() {
           </div>
 
           {/* Right Column: Results Workspace */}
-          <div className="lg:col-span-7 space-y-5">
+          <div className="min-w-0 lg:col-span-7 space-y-5">
             {error && (
               <div
                 role="alert"

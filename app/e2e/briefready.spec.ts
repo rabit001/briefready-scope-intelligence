@@ -180,7 +180,7 @@ test.describe("BriefReady E2E Workflows", () => {
     await expect(page.locator("#project-request")).toBeVisible();
   });
 
-  test("G. Responsive layout has no horizontal overflow on Desktop (1440x900) and Mobile (390x844)", async ({
+  test("G. Responsive layout has no horizontal overflow across mobile, tablet, and desktop viewports", async ({
     page,
   }) => {
     await page.route("**/api/analyze", async (route) => {
@@ -191,21 +191,26 @@ test.describe("BriefReady E2E Workflows", () => {
       });
     });
 
-    await page.setViewportSize({ width: 1440, height: 900 });
+    const viewports = [
+      { width: 320, height: 700 },
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1440, height: 900 },
+    ];
+
+    await page.setViewportSize(viewports[4]);
     await page.goto("/");
     await page.locator("#project-request").fill(BAKERY_REQUEST);
     await page.getByRole("button", { name: "Analyse Scope" }).click();
     await expect(page.getByText("Online ordering with Stripe")).toBeVisible();
 
-    const desktopOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth
-    );
-    expect(desktopOverflow).toBe(false);
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    const mobileOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth
-    );
-    expect(mobileOverflow).toBe(false);
+    for (const vp of viewports) {
+      await page.setViewportSize(vp);
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth
+      );
+      expect(overflow, `Overflow at ${vp.width}x${vp.height}`).toBe(false);
+    }
   });
 });
