@@ -330,6 +330,13 @@ async function callGemini(
   return text;
 }
 
+class ProviderAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProviderAuthError";
+  }
+}
+
 async function callGroq(
   config: ProviderConfig,
   projectRequest: string
@@ -357,6 +364,13 @@ async function callGroq(
 
   if (!res.ok) {
     const detail = await readSafeProviderError(res);
+    if (res.status === 401 || res.status === 403) {
+      throw new ProviderAuthError(
+        detail
+          ? `Groq request failed with status ${res.status}: ${detail}`
+          : `Groq request failed with status ${res.status}.`
+      );
+    }
     if (TRANSIENT_STATUS_CODES.has(res.status)) {
       throw new Error(
         `Groq is temporarily unavailable (HTTP ${res.status})${
@@ -380,24 +394,10 @@ async function callGroq(
   return content;
 }
 
-export async function analyzeScopeRequest(
-  projectRequest: string,
-  env: NodeJS.ProcessEnv = process.env
+async function executeAndValidateProvider(
+  config: ProviderConfig,
+  projectRequest: string
 ): Promise<AnalyzeResponse> {
-  const config = resolveProviderConfig(env);
-
-  if (!config) {
-    const brief = analyzeInDemoMode(projectRequest);
-    return {
-      brief,
-      mode: "demo",
-      provider: "deterministic-demo",
-      model: "rule-based-v1",
-      notice:
-        "Demo mode active: No server AI API key is configured. Results were generated deterministically without an AI model.",
-    };
-  }
-
   let rawOutput: string;
   if (config.provider === "groq") {
     rawOutput = await callGroq(config, projectRequest);
@@ -427,4 +427,52 @@ export async function analyzeScopeRequest(
     provider: config.provider,
     model: config.model,
   };
+}
+
+export async function analyzeScopeRequest(
+  projectRequest: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<AnalyzeResponse> {
+  const config = resolveProviderConfig(env);
+
+  if (!config) {
+    const brief = analyzeInDemoMode(projectRequest);
+    return {
+      brief,
+      mode: "demo",
+      provider: "deterministic-demo",
+      model: "rule-based-v1",
+      notice:
+        "Demo mode active: No server AI API key is configured. Results were generated deterministically without an AI model.",
+    };
+  }
+
+  try {
+    return await executeAndValidateProvider(config, projectRequest);
+  } catch (err) {
+    if (err instanceof ProviderAuthError) {
+      throw err;
+    }
+
+    const geminiKey = env.GEMINI_API_KEY?.trim();
+    if (config.provider === "groq" && geminiKey) {
+      const geminiConfig: ProviderConfig = {
+        provider: "gemini",
+        apiKey: geminiKey,
+        model: env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+      };
+      try {
+        return await executeAndValidateProvider(geminiConfig, projectRequest);
+      } catch (geminiErr) {
+        const groqMsg = err instanceof Error ? err.message : "Groq failed.";
+        const geminiMsg =
+          geminiErr instanceof Error ? geminiErr.message : "Gemini failed.";
+        throw new Error(
+          `Groq failed (${groqMsg}) and Gemini fallback failed (${geminiMsg}).`
+        );
+      }
+    }
+
+    throw err;
+  }
 }

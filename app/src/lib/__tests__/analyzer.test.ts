@@ -447,4 +447,140 @@ describe("analyzeScopeRequest", () => {
       /Groq request failed with status 401: Invalid API Key \[REDACTED_KEY\]/
     );
   });
+
+  it("falls back to Gemini on Groq 429, timeout, or malformed JSON when GEMINI_API_KEY is set", async () => {
+    const geminiPayload = {
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify({
+                  summary: "Bakery website scope.",
+                  confirmedRequirements: [
+                    { text: "Show products", evidenceQuote: "see our products" },
+                  ],
+                  unclearRequirements: [],
+                  missingDecisions: [
+                    { text: "Hosting", impact: 3, dependency: 4 },
+                  ],
+                  deliverables: ["MVP"],
+                  clientQuestions: ["Timeline?"],
+                }),
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    // 1. Groq 429 (3 attempts) -> Gemini 200
+    let callUrls: string[] = [];
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const u = String(url);
+      callUrls.push(u);
+      if (u.includes("api.groq.com")) {
+        return new Response(
+          JSON.stringify({ error: { message: "Rate limit" } }),
+          { status: 429, headers: { "Retry-After": "0" } }
+        );
+      }
+      return new Response(JSON.stringify(geminiPayload), { status: 200 });
+    }) as typeof fetch;
+
+    const r1 = await analyzeScopeRequest(
+      "Build a modern website for our bakery. Customers should be able to see our products.",
+      {
+        GROQ_API_KEY: "gsk_test_1234567890",
+        GEMINI_API_KEY: "AIza_test_1234567890",
+        GEMINI_MODEL: "gemini-3.5-flash",
+      } as unknown as NodeJS.ProcessEnv
+    );
+    assert.equal(r1.provider, "gemini");
+    assert.equal(r1.model, "gemini-3.5-flash");
+    assert.ok(callUrls.some((u) => u.includes("generativelanguage.googleapis.com")));
+
+    // 2. Groq timeout -> Gemini 200
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      if (String(url).includes("api.groq.com")) {
+        throw new DOMException("Timed out", "TimeoutError");
+      }
+      return new Response(JSON.stringify(geminiPayload), { status: 200 });
+    }) as typeof fetch;
+
+    const r2 = await analyzeScopeRequest(
+      "Build a modern website for our bakery. Customers should be able to see our products.",
+      {
+        GROQ_API_KEY: "gsk_test_1234567890",
+        GEMINI_API_KEY: "AIza_test_1234567890",
+      } as unknown as NodeJS.ProcessEnv
+    );
+    assert.equal(r2.provider, "gemini");
+
+    // 3. Groq malformed JSON -> Gemini 200
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      if (String(url).includes("api.groq.com")) {
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: "{bad json" } }] }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify(geminiPayload), { status: 200 });
+    }) as typeof fetch;
+
+    const r3 = await analyzeScopeRequest(
+      "Build a modern website for our bakery. Customers should be able to see our products.",
+      {
+        GROQ_API_KEY: "gsk_test_1234567890",
+        GEMINI_API_KEY: "AIza_test_1234567890",
+      } as unknown as NodeJS.ProcessEnv
+    );
+    assert.equal(r3.provider, "gemini");
+
+    // 4. Groq 401 does NOT fallback to Gemini
+    callUrls = [];
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      callUrls.push(String(url));
+      return new Response(
+        JSON.stringify({ error: { message: "Unauthorized" } }),
+        { status: 401 }
+      );
+    }) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        analyzeScopeRequest("Build a modern website for our bakery.", {
+          GROQ_API_KEY: "gsk_test_1234567890",
+          GEMINI_API_KEY: "AIza_test_1234567890",
+        } as unknown as NodeJS.ProcessEnv),
+      /Groq request failed with status 401/
+    );
+    assert.equal(
+      callUrls.some((u) => u.includes("generativelanguage.googleapis.com")),
+      false
+    );
+
+    // 5. Both providers failing throws combined safe error
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      if (String(url).includes("api.groq.com")) {
+        return new Response(
+          JSON.stringify({ error: { message: "Groq down" } }),
+          { status: 404 }
+        );
+      }
+      return new Response(
+        JSON.stringify({ error: { message: "Gemini down" } }),
+        { status: 404 }
+      );
+    }) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        analyzeScopeRequest("Build a modern website for our bakery.", {
+          GROQ_API_KEY: "gsk_test_1234567890",
+          GEMINI_API_KEY: "AIza_test_1234567890",
+        } as unknown as NodeJS.ProcessEnv),
+      /Groq failed .* and Gemini fallback failed/
+    );
+  });
 });

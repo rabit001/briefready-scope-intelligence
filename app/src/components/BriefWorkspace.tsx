@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ConflictAnalysisCard } from "@/components/ConflictAnalysisCard";
 import { DecisionPriorityRadar } from "@/components/DecisionPriorityRadar";
 import { DeliverablesCard } from "@/components/DeliverablesCard";
 import { EditableListCard } from "@/components/EditableListCard";
@@ -689,6 +690,8 @@ export function BriefWorkspace() {
                     updateBrief({ missingDecisions })
                   }
                 />
+
+                <ConflictAnalysisCard conflicts={brief.conflicts ?? []} />
 
                 <ScopeRippleMap ripples={brief.scopeRipples} />
 

@@ -54,6 +54,16 @@ export function formatBriefAsMarkdown(
           .map((item) => `- [${item.completed ? "x" : " "}] ${item.title}`)
           .join("\n");
 
+  const conflictsText =
+    !brief.conflicts || brief.conflicts.length === 0
+      ? "- _No conflicts or trade-offs detected_"
+      : brief.conflicts
+          .map(
+            (c) =>
+              `- **[${c.classification.toUpperCase()}] ${c.title}**: ${c.explanation} (Question: ${c.clarificationQuestion})`
+          )
+          .join("\n");
+
   const ripplesText =
     brief.scopeRipples.length === 0
       ? "- _No scope ripples mapped_"
@@ -87,6 +97,9 @@ export function formatBriefAsMarkdown(
     "",
     "## 3. Missing Decisions (Decision Priority Radar)",
     formatMissingDecisions(brief.missingDecisions),
+    "",
+    "## Conflict & Constraint Analysis",
+    conflictsText,
     "",
     "## Scope Ripple Map (Possible Impacts — Not Approved Requirements)",
     ripplesText,
