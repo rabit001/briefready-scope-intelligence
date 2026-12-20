@@ -14,6 +14,23 @@ export interface MissingDecisionItem {
   dependency: number; // 1-5
 }
 
+export type ConflictClassification =
+  | "contradiction"
+  | "tradeoff"
+  | "unresolved_constraint";
+
+export interface ConflictItem {
+  id: string;
+  title: string;
+  classification: ConflictClassification;
+  statementA: string;
+  statementB: string;
+  evidenceQuoteA?: string | null;
+  evidenceQuoteB?: string | null;
+  explanation: string;
+  clarificationQuestion: string;
+}
+
 export interface ScopeRippleItem {
   id: string;
   source: string;
@@ -35,6 +52,7 @@ export interface ScopeBrief {
   confirmedRequirements: EvidenceItem[];
   unclearRequirements: EvidenceItem[];
   missingDecisions: MissingDecisionItem[];
+  conflicts?: ConflictItem[];
   scopeRipples: ScopeRippleItem[];
   deliverables: DeliverableItem[];
   clientQuestions: string[];

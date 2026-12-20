@@ -18,7 +18,9 @@ export const metadata: Metadata = {
     "Turn vague client project requests into structured, editable project briefs separating confirmed requirements, unclear items, and missing decisions.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html
       lang="en"

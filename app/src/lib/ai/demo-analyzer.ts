@@ -123,6 +123,114 @@ function isDecisionMentioned(text: string, pattern: RegExp): boolean {
   );
 }
 
+function findFirstMatch(text: string, pattern: RegExp): string | null {
+  const match = text.match(pattern);
+  return match ? match[0] : null;
+}
+
+export function detectConflictsInText(text: string): NonNullable<AIModelOutput["conflicts"]> {
+  const conflicts: NonNullable<AIModelOutput["conflicts"]> = [];
+
+  const strictProhibitionMatch = findFirstMatch(
+    text,
+    /\b(must not use third[- ]party|cannot use third[- ]party|no third[- ]party|strictly no external|never use third[- ]party|prohibit(?:ed)? third[- ]party)\b[^.!?]*/i
+  );
+  const preferenceAvoidMatch = findFirstMatch(
+    text,
+    /\b(prefer not to use third[- ]party|would rather not use third[- ]party|prefer to avoid third[- ]party|ideally avoid third[- ]party|avoid third[- ]party)\b[^.!?]*/i
+  );
+  const integrationMatch = findFirstMatch(
+    text,
+    /\b(stripe|zendesk|shopify|oauth|crm|erp|webhook|external integration|payment gateway)\b[^.!?]*/i
+  );
+  if ((strictProhibitionMatch || preferenceAvoidMatch) && integrationMatch) {
+    const isStrict = Boolean(strictProhibitionMatch);
+    conflicts.push({
+      title: isStrict
+        ? "Third-Party Prohibition vs. External Integration"
+        : "Third-Party Preference vs. External Integration",
+      classification: isStrict ? "contradiction" : "tradeoff",
+      statementA: isStrict
+        ? "Client explicitly prohibits third-party services."
+        : "Client prefers to avoid third-party services.",
+      statementB: "Client requested an external integration.",
+      evidenceQuoteA: strictProhibitionMatch ?? preferenceAvoidMatch,
+      evidenceQuoteB: integrationMatch,
+      explanation: isStrict
+        ? "Prohibiting third-party services directly conflicts with integrating external platforms."
+        : "Avoiding third-party services may require building custom equivalents, increasing effort and timeline.",
+      clarificationQuestion:
+        "Which external integrations are mandatory for v1, and which capabilities must be built in-house?",
+    });
+  }
+
+  const shortTimelineMatch = findFirstMatch(
+    text,
+    /\b(two[- ]?weeks?|2[- ]?weeks?|one[- ]?week|1[- ]?week|within \d+ days?|asap|quickly|urgent|next week|few days|tight timeline)\b/i
+  );
+  const largeScopeMatches = text.match(
+    /\b(custom|e-?commerce|inventory|checkout|payment|shipping|analytics|admin|portal|billing|stripe|dashboard|ai[- ]powered|chatbot|marketplace|mobile|multi[- ]tenant|reports?)\b/gi
+  );
+  if (shortTimelineMatch && largeScopeMatches && largeScopeMatches.length >= 2) {
+    conflicts.push({
+      title: "Short Timeline vs. Multi-Feature Scope",
+      classification: "tradeoff",
+      statementA: "Client requested a compressed delivery timeline.",
+      statementB: `Client requested multiple complex capabilities (${Array.from(new Set(largeScopeMatches)).slice(0, 3).join(", ")}).`,
+      evidenceQuoteA: shortTimelineMatch,
+      evidenceQuoteB: largeScopeMatches[0],
+      explanation:
+        "Delivering multiple custom subsystems on a compressed timeline typically requires phasing.",
+      clarificationQuestion:
+        "Which 1–2 core features must ship in Phase 1 to meet your target timeline?",
+    });
+  }
+
+  const lowBudgetMatch = findFirstMatch(
+    text,
+    /\b(very limited budget|limited budget|low budget|tight budget|minimal budget|small budget|modest budget|bootstrapped|cheap)\b/i
+  );
+  if (lowBudgetMatch && largeScopeMatches && largeScopeMatches.length >= 2) {
+    conflicts.push({
+      title: "Limited Budget vs. Extensive Feature Scope",
+      classification: "tradeoff",
+      statementA: "Client indicated a constrained budget.",
+      statementB: `Client requested multiple capabilities (${Array.from(new Set(largeScopeMatches)).slice(0, 3).join(", ")}).`,
+      evidenceQuoteA: lowBudgetMatch,
+      evidenceQuoteB: largeScopeMatches[0],
+      explanation:
+        "A constrained budget may not cover all requested features in a single initial release.",
+      clarificationQuestion:
+        "What is your target budget range, and which features can be deferred to Phase 2?",
+    });
+  }
+
+  const scaleMatch = findFirstMatch(
+    text,
+    /\b(scalable|enterprise|high[- ]traffic|millions of users)\b/i
+  );
+  const infraMatch = findFirstMatch(
+    text,
+    /\b(sla|rps|qps|concurrent|aws|gcp|azure|vercel|kubernetes)\b/i
+  );
+  if (scaleMatch && !infraMatch) {
+    conflicts.push({
+      title: "Scalability Expectations Without Infrastructure Targets",
+      classification: "unresolved_constraint",
+      statementA: "Client expects high scalability.",
+      statementB: "No concrete traffic, SLA, or infrastructure targets are defined.",
+      evidenceQuoteA: scaleMatch,
+      evidenceQuoteB: null,
+      explanation:
+        "Scalability expectations without quantified load or SLA targets leave architecture sizing unresolved.",
+      clarificationQuestion:
+        "What expected concurrent users, traffic volume, and uptime SLA should we design for?",
+    });
+  }
+
+  return conflicts;
+}
+
 export function analyzeInDemoMode(projectRequest: string): ScopeBrief {
   const trimmed = projectRequest.trim();
   const clauses = splitClauses(trimmed);
@@ -225,6 +333,7 @@ export function analyzeInDemoMode(projectRequest: string): ScopeBrief {
     confirmedRequirements: confirmedRequirements.slice(0, 8),
     unclearRequirements: unclearRequirements.slice(0, 8),
     missingDecisions: missingDecisions.slice(0, 8),
+    conflicts: detectConflictsInText(trimmed),
     scopeRipples: scopeRipples.slice(0, 6),
     deliverables: Array.from(new Set(deliverables)).slice(0, 8),
     clientQuestions: Array.from(new Set(clientQuestions)).slice(0, 8),

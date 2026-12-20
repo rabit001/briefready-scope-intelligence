@@ -7,7 +7,7 @@ import {
   SCOPE_SYSTEM_PROMPT,
 } from "./prompt.ts";
 
-export type SupportedProvider = "openai" | "anthropic" | "gemini";
+export type SupportedProvider = "groq" | "openai" | "anthropic" | "gemini";
 
 interface ProviderConfig {
   provider: SupportedProvider;
@@ -95,6 +95,15 @@ export function resolveProviderConfig(
 ): ProviderConfig | null {
   const preferred = env.BRIEFREADY_AI_PROVIDER?.trim().toLowerCase();
 
+  if (preferred === "groq") {
+    return env.GROQ_API_KEY?.trim()
+      ? {
+          provider: "groq",
+          apiKey: env.GROQ_API_KEY.trim(),
+          model: env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
+        }
+      : null;
+  }
   if (preferred === "openai") {
     return env.OPENAI_API_KEY?.trim()
       ? {
@@ -123,6 +132,13 @@ export function resolveProviderConfig(
       : null;
   }
 
+  if (env.GROQ_API_KEY?.trim()) {
+    return {
+      provider: "groq",
+      apiKey: env.GROQ_API_KEY.trim(),
+      model: env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
+    };
+  }
   if (env.OPENAI_API_KEY?.trim()) {
     return {
       provider: "openai",
@@ -259,11 +275,19 @@ export function buildGeminiRequest(
   };
 }
 
-async function readSafeProviderError(res: Response): Promise<string> {
+export async function readSafeProviderError(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: { message?: string } };
-    const msg = body?.error?.message?.trim();
-    if (msg) return msg.slice(0, 200);
+    const raw = body?.error?.message?.trim();
+    if (!raw) return "";
+    const msg = raw
+      .replace(/\bAIza[0-9A-Za-z_-]{10,}\b/g, "[REDACTED_KEY]")
+      .replace(/\bgsk_[0-9A-Za-z_-]{10,}\b/g, "[REDACTED_KEY]")
+      .replace(/\bsk-[0-9A-Za-z_-]{10,}\b/g, "[REDACTED_KEY]");
+    if (msg.length <= 200) return msg;
+    const cut = msg.slice(0, 200);
+    const lastSpace = cut.lastIndexOf(" ");
+    return `${(lastSpace > 120 ? cut.slice(0, lastSpace) : cut).trimEnd()}...`;
   } catch {
     // Ignore non-JSON error bodies
   }
@@ -306,26 +330,78 @@ async function callGemini(
   return text;
 }
 
-export async function analyzeScopeRequest(
-  projectRequest: string,
-  env: NodeJS.ProcessEnv = process.env
-): Promise<AnalyzeResponse> {
-  const config = resolveProviderConfig(env);
-
-  if (!config) {
-    const brief = analyzeInDemoMode(projectRequest);
-    return {
-      brief,
-      mode: "demo",
-      provider: "deterministic-demo",
-      model: "rule-based-v1",
-      notice:
-        "Demo mode active: No server AI API key is configured. Results were generated deterministically without an AI model.",
-    };
+class ProviderAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProviderAuthError";
   }
+}
 
+async function callGroq(
+  config: ProviderConfig,
+  projectRequest: string
+): Promise<string> {
+  const res = await fetchWithTransientRetry(
+    "https://api.groq.com/openai/v1/chat/completions",
+    () => ({
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${config.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: config.model,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SCOPE_SYSTEM_PROMPT },
+          { role: "user", content: buildScopeUserPrompt(projectRequest) },
+        ],
+      }),
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    })
+  );
+
+  if (!res.ok) {
+    const detail = await readSafeProviderError(res);
+    if (res.status === 401 || res.status === 403) {
+      throw new ProviderAuthError(
+        detail
+          ? `Groq request failed with status ${res.status}: ${detail}`
+          : `Groq request failed with status ${res.status}.`
+      );
+    }
+    if (TRANSIENT_STATUS_CODES.has(res.status)) {
+      throw new Error(
+        `Groq is temporarily unavailable (HTTP ${res.status})${
+          detail ? `: ${detail}` : "."
+        } Please try again in a moment.`
+      );
+    }
+    throw new Error(
+      detail
+        ? `Groq request failed with status ${res.status}: ${detail}`
+        : `Groq request failed with status ${res.status}.`
+    );
+  }
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const content = data.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new Error("Groq returned an empty response.");
+  }
+  return content;
+}
+
+async function executeAndValidateProvider(
+  config: ProviderConfig,
+  projectRequest: string
+): Promise<AnalyzeResponse> {
   let rawOutput: string;
-  if (config.provider === "openai") {
+  if (config.provider === "groq") {
+    rawOutput = await callGroq(config, projectRequest);
+  } else if (config.provider === "openai") {
     rawOutput = await callOpenAI(config, projectRequest);
   } else if (config.provider === "anthropic") {
     rawOutput = await callAnthropic(config, projectRequest);
@@ -351,4 +427,52 @@ export async function analyzeScopeRequest(
     provider: config.provider,
     model: config.model,
   };
+}
+
+export async function analyzeScopeRequest(
+  projectRequest: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<AnalyzeResponse> {
+  const config = resolveProviderConfig(env);
+
+  if (!config) {
+    const brief = analyzeInDemoMode(projectRequest);
+    return {
+      brief,
+      mode: "demo",
+      provider: "deterministic-demo",
+      model: "rule-based-v1",
+      notice:
+        "Demo mode active: No server AI API key is configured. Results were generated deterministically without an AI model.",
+    };
+  }
+
+  try {
+    return await executeAndValidateProvider(config, projectRequest);
+  } catch (err) {
+    if (err instanceof ProviderAuthError) {
+      throw err;
+    }
+
+    const geminiKey = env.GEMINI_API_KEY?.trim();
+    if (config.provider === "groq" && geminiKey) {
+      const geminiConfig: ProviderConfig = {
+        provider: "gemini",
+        apiKey: geminiKey,
+        model: env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+      };
+      try {
+        return await executeAndValidateProvider(geminiConfig, projectRequest);
+      } catch (geminiErr) {
+        const groqMsg = err instanceof Error ? err.message : "Groq failed.";
+        const geminiMsg =
+          geminiErr instanceof Error ? geminiErr.message : "Gemini failed.";
+        throw new Error(
+          `Groq failed (${groqMsg}) and Gemini fallback failed (${geminiMsg}).`
+        );
+      }
+    }
+
+    throw err;
+  }
 }

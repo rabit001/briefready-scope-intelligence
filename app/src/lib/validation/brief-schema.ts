@@ -53,6 +53,24 @@ export const AIModelOutputSchema = z.object({
       })
     )
     .optional(),
+  conflicts: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1),
+        classification: z.enum([
+          "contradiction",
+          "tradeoff",
+          "unresolved_constraint",
+        ]),
+        statementA: z.string().trim().min(1),
+        statementB: z.string().trim().min(1),
+        evidenceQuoteA: z.string().trim().nullable().optional(),
+        evidenceQuoteB: z.string().trim().nullable().optional(),
+        explanation: z.string().trim().min(1),
+        clarificationQuestion: z.string().trim().min(1),
+      })
+    )
+    .optional(),
   deliverables: NonEmptyStringArraySchema.min(1),
   clientQuestions: NonEmptyStringArraySchema.min(1),
 });
@@ -84,6 +102,22 @@ export const DeliverableItemSchema = z.object({
   completed: z.boolean(),
 });
 
+export const ConflictItemSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().trim().min(1),
+  classification: z.enum([
+    "contradiction",
+    "tradeoff",
+    "unresolved_constraint",
+  ]),
+  statementA: z.string().trim().min(1),
+  statementB: z.string().trim().min(1),
+  evidenceQuoteA: z.string().nullable().optional(),
+  evidenceQuoteB: z.string().nullable().optional(),
+  explanation: z.string().trim().min(1),
+  clarificationQuestion: z.string().trim().min(1),
+});
+
 export const ScopeBriefSchema = z.object({
   originalRequest: z.string().min(1),
   summary: z.string(),
@@ -92,6 +126,7 @@ export const ScopeBriefSchema = z.object({
   confirmedRequirements: z.array(EvidenceItemSchema),
   unclearRequirements: z.array(EvidenceItemSchema),
   missingDecisions: z.array(MissingDecisionItemSchema),
+  conflicts: z.array(ConflictItemSchema).optional(),
   scopeRipples: z.array(ScopeRippleItemSchema),
   deliverables: z.array(DeliverableItemSchema),
   clientQuestions: z.array(z.string()),

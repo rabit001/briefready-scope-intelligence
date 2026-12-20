@@ -138,8 +138,10 @@ cp app/.env.example app/.env.local
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `BRIEFREADY_AI_PROVIDER` | No | Explicitly choose `gemini`, `openai`, or `anthropic`. Auto-detects if omitted. |
-| `GEMINI_API_KEY` | No | Google Gemini API key. |
+| `BRIEFREADY_AI_PROVIDER` | No | Explicitly choose `groq`, `gemini`, `openai`, or `anthropic`. Auto-detects if omitted (Groq primary). |
+| `GROQ_API_KEY` | No | Groq API key (primary provider). |
+| `GROQ_MODEL` | No | Groq model identifier (default: `llama-3.3-70b-versatile`). |
+| `GEMINI_API_KEY` | No | Google Gemini API key (fallback provider). |
 | `GEMINI_MODEL` | No | Gemini model identifier (e.g., `gemini-3.5-flash`). |
 | `OPENAI_API_KEY` | No | OpenAI API key (default model: `gpt-4o-mini`). |
 | `OPENAI_MODEL` | No | Override OpenAI model name. |

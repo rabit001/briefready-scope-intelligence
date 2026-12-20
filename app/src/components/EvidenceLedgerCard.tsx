@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { EvidenceItem } from "@/types/brief";
+import { updateEvidenceItemText } from "@/lib/brief/evidence-editing";
 
 type Tone = "emerald" | "amber";
 
@@ -48,7 +49,7 @@ export function EvidenceLedgerCard({
   const styles = TONE_STYLES[tone];
 
   function handleUpdate(id: string, text: string) {
-    onChange(items.map((item) => (item.id === id ? { ...item, text } : item)));
+    onChange(items.map((item) => (item.id === id ? updateEvidenceItemText(item, text) : item)));
   }
 
   function handleRemove(id: string) {

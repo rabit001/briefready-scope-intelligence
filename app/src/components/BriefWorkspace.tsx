@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ConflictAnalysisCard } from "@/components/ConflictAnalysisCard";
 import { DecisionPriorityRadar } from "@/components/DecisionPriorityRadar";
 import { DeliverablesCard } from "@/components/DeliverablesCard";
 import { EditableListCard } from "@/components/EditableListCard";
 import { EvidenceLedgerCard } from "@/components/EvidenceLedgerCard";
 import { ScopeRippleMap } from "@/components/ScopeRippleMap";
+import { ScopeCompletenessCard } from "@/components/ScopeCompletenessCard";
+import { GuidedOnboardingCard } from "@/components/GuidedOnboardingCard";
 import {
   formatElapsedSeconds,
   getAnalysisStageLabel,
@@ -228,7 +231,7 @@ export function BriefWorkspace() {
     <div className="min-h-screen flex flex-col">
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
               <svg
@@ -298,7 +301,15 @@ export function BriefWorkspace() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Left Column: Request Input */}
-          <div className="lg:col-span-5 lg:sticky lg:top-20">
+          <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+            {!brief && !isLoading && (
+              <GuidedOnboardingCard
+                onLoadSample={() => {
+                  updateDraft({ projectRequest: SAMPLE_REQUESTS[0].text });
+                  setValidationError(null);
+                }}
+              />
+            )}
             <form
               onSubmit={handleAnalyse}
               className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
@@ -403,7 +414,7 @@ export function BriefWorkspace() {
           </div>
 
           {/* Right Column: Results Workspace */}
-          <div className="lg:col-span-7 space-y-5">
+          <div className="min-w-0 lg:col-span-7 space-y-5">
             {error && (
               <div
                 role="alert"
@@ -646,6 +657,8 @@ export function BriefWorkspace() {
                   </blockquote>
                 </section>
 
+                <ScopeCompletenessCard brief={brief} />
+
                 {/* Evidence-Linked Scope Ledger */}
                 <EvidenceLedgerCard
                   title="Confirmed Requirements"
@@ -677,6 +690,8 @@ export function BriefWorkspace() {
                     updateBrief({ missingDecisions })
                   }
                 />
+
+                <ConflictAnalysisCard conflicts={brief.conflicts ?? []} />
 
                 <ScopeRippleMap ripples={brief.scopeRipples} />
 
