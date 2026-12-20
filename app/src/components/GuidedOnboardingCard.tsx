@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  hasDismissedOnboarding,
+  saveOnboardingDismissed,
+} from "@/lib/brief/onboarding-preference";
 
-const STORAGE_KEY = "briefready-onboarding-dismissed";
 
 interface GuidedOnboardingCardProps {
   onLoadSample: () => void;
@@ -12,11 +15,11 @@ export function GuidedOnboardingCard({ onLoadSample }: GuidedOnboardingCardProps
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    setVisible(window.localStorage.getItem(STORAGE_KEY) !== "true");
+    setVisible(!hasDismissedOnboarding(window.localStorage));
   }, []);
 
   function dismiss() {
-    window.localStorage.setItem(STORAGE_KEY, "true");
+    saveOnboardingDismissed(window.localStorage);
     setVisible(false);
   }
 
