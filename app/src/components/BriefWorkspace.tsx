@@ -61,7 +61,12 @@ export function BriefWorkspace() {
     [rawDraft]
   );
 
-  const { projectRequest, brief, mode, provider, model, notice } = draft;
+  const { projectRequest, brief: savedBrief, mode, provider, model, notice } = draft;
+  const brief =
+    savedBrief &&
+    savedBrief.originalRequest.trim() === projectRequest.trim()
+      ? savedBrief
+      : null;
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +86,7 @@ export function BriefWorkspace() {
 
   async function handleAnalyse(e?: React.FormEvent) {
     if (e) e.preventDefault();
+    if (isLoading) return;
     setError(null);
     setCopyStatus("idle");
 
@@ -96,6 +102,13 @@ export function BriefWorkspace() {
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    updateDraft({
+      brief: null,
+      mode: null,
+      provider: null,
+      model: null,
+      notice: undefined,
+    });
     setIsLoading(true);
 
     try {

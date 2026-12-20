@@ -15,7 +15,71 @@ interface ProviderConfig {
   model: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 25000;
+const DEFAULT_TIMEOUT_MS = 45000;
+const MAX_TRANSIENT_RETRIES = 2;
+const TRANSIENT_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
+
+export function parseRetryAfterMs(headerValue: string | null): number | null {
+  if (!headerValue) return null;
+  const trimmed = headerValue.trim();
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds * 1000, 10000);
+  }
+  const dateMs = Date.parse(trimmed);
+  if (!Number.isNaN(dateMs)) {
+    const delta = dateMs - Date.now();
+    return delta > 0 ? Math.min(delta, 10000) : 0;
+  }
+  return null;
+}
+
+function computeBackoffMs(attempt: number, retryAfterMs: number | null): number {
+  if (retryAfterMs !== null) {
+    return retryAfterMs;
+  }
+  const baseMs = 400 * 2 ** attempt;
+  const jitterMs = Math.floor(Math.random() * 150);
+  return baseMs + jitterMs;
+}
+
+export async function fetchWithTransientRetry(
+  url: string,
+  initFactory: () => RequestInit,
+  sleep: (ms: number) => Promise<void> = (ms) =>
+    new Promise((resolve) => setTimeout(resolve, ms))
+): Promise<Response> {
+  let lastResponse: Response | null = null;
+
+  for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(url, initFactory());
+    } catch (err) {
+      if (
+        err instanceof DOMException &&
+        (err.name === "TimeoutError" || err.name === "AbortError")
+      ) {
+        throw new Error(
+          `The AI provider timed out after ${
+            DEFAULT_TIMEOUT_MS / 1000
+          }s. Please try again.`
+        );
+      }
+      throw err;
+    }
+    if (res.ok || !TRANSIENT_STATUS_CODES.has(res.status)) {
+      return res;
+    }
+    lastResponse = res;
+    if (attempt < MAX_TRANSIENT_RETRIES) {
+      const retryAfterMs = parseRetryAfterMs(res.headers.get("retry-after"));
+      await sleep(computeBackoffMs(attempt, retryAfterMs));
+    }
+  }
+
+  return lastResponse!;
+}
 
 export function resolveProviderConfig(
   env: NodeJS.ProcessEnv = process.env
@@ -150,33 +214,77 @@ async function callAnthropic(
   return text;
 }
 
-async function callGemini(
+export function buildGeminiRequest(
   config: ProviderConfig,
   projectRequest: string
-): Promise<string> {
+): { url: string; init: RequestInit } {
+  const model = config.model.trim();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    config.model
+    model
   )}:generateContent`;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": config.apiKey,
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SCOPE_SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: buildScopeUserPrompt(projectRequest) }] }],
-      generationConfig: {
-        temperature: 0.2,
-        responseMimeType: "application/json",
+  return {
+    url,
+    init: {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": config.apiKey,
       },
-    }),
-    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
-  });
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SCOPE_SYSTEM_PROMPT }] },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: buildScopeUserPrompt(projectRequest) }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: "application/json",
+        },
+      }),
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
+    },
+  };
+}
+
+async function readSafeProviderError(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { error?: { message?: string } };
+    const msg = body?.error?.message?.trim();
+    if (msg) return msg.slice(0, 200);
+  } catch {
+    // Ignore non-JSON error bodies
+  }
+  return "";
+}
+
+async function callGemini(
+  config: ProviderConfig,
+  projectRequest: string,
+  sleep?: (ms: number) => Promise<void>
+): Promise<string> {
+  const res = await fetchWithTransientRetry(
+    buildGeminiRequest(config, projectRequest).url,
+    () => buildGeminiRequest(config, projectRequest).init,
+    sleep
+  );
 
   if (!res.ok) {
-    throw new Error(`Gemini request failed with status ${res.status}.`);
+    const detail = await readSafeProviderError(res);
+    if (TRANSIENT_STATUS_CODES.has(res.status)) {
+      throw new Error(
+        `Gemini is temporarily unavailable (HTTP ${res.status})${
+          detail ? `: ${detail}` : "."
+        } Please try again in a moment.`
+      );
+    }
+    throw new Error(
+      detail
+        ? `Gemini request failed with status ${res.status}: ${detail}`
+        : `Gemini request failed with status ${res.status}.`
+    );
   }
   const data = (await res.json()) as {
     candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;

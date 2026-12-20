@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { analyzeInDemoMode } from "../ai/demo-analyzer.ts";
-import { analyzeScopeRequest, resolveProviderConfig } from "../ai/provider.ts";
+import {
+  analyzeScopeRequest,
+  buildGeminiRequest,
+  fetchWithTransientRetry,
+  parseRetryAfterMs,
+  resolveProviderConfig,
+} from "../ai/provider.ts";
 
 const originalFetch = globalThis.fetch;
 
@@ -153,5 +159,167 @@ describe("analyzeScopeRequest", () => {
         ),
       /failed structured schema validation/
     );
+  });
+
+  it("constructs Gemini v1beta request URL and headers without exposing key in URL", () => {
+    const { url, init } = buildGeminiRequest(
+      {
+        provider: "gemini",
+        apiKey: "secret-gemini-key",
+        model: "gemini-2.5-flash",
+      },
+      "Build a bakery website."
+    );
+
+    assert.equal(
+      url,
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    );
+    assert.equal(url.includes("secret-gemini-key"), false);
+    assert.equal(
+      (init.headers as Record<string, string>)["x-goog-api-key"],
+      "secret-gemini-key"
+    );
+  });
+
+  it("throws sanitized 404 error from Gemini without falling back to Demo Mode", async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          error: { message: "models/gemini-unknown is not found for API version v1beta" },
+        }),
+        { status: 404, headers: { "Content-Type": "application/json" } }
+      )) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        analyzeScopeRequest("Build a modern website for our bakery.", {
+          BRIEFREADY_AI_PROVIDER: "gemini",
+          GEMINI_API_KEY: "secret-gemini-key",
+          GEMINI_MODEL: "gemini-unknown",
+        } as unknown as NodeJS.ProcessEnv),
+      /Gemini request failed with status 404: models\/gemini-unknown is not found/
+    );
+  });
+
+  it("parses and validates a successful Gemini response", async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      summary: "Bakery website scope.",
+                      confirmedRequirements: [
+                        {
+                          text: "Show bakery products",
+                          evidenceQuote: "see our products",
+                        },
+                      ],
+                      unclearRequirements: [
+                        {
+                          text: "Modern design is subjective",
+                          evidenceQuote: "modern website",
+                        },
+                      ],
+                      missingDecisions: [
+                        { text: "Hosting", impact: 3, dependency: 4 },
+                      ],
+                      deliverables: ["Bakery website MVP"],
+                      clientQuestions: ["Do you have product photos?"],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as typeof fetch;
+
+    const result = await analyzeScopeRequest(
+      "Build a modern website for our bakery. Customers should be able to see our products.",
+      {
+        BRIEFREADY_AI_PROVIDER: "gemini",
+        GEMINI_API_KEY: "secret-gemini-key",
+        GEMINI_MODEL: "gemini-2.5-flash",
+      } as unknown as NodeJS.ProcessEnv
+    );
+
+    assert.equal(result.mode, "ai");
+    assert.equal(result.provider, "gemini");
+    assert.equal(result.model, "gemini-2.5-flash");
+    assert.equal(result.brief.confirmedRequirements[0].evidenceVerified, true);
+  });
+
+  it("retries transient 503 and succeeds on subsequent attempt", async () => {
+    let calls = 0;
+    const delays: number[] = [];
+    globalThis.fetch = (async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response(
+          JSON.stringify({
+            error: { message: "This model is currently experiencing high demand." },
+          }),
+          {
+            status: 503,
+            headers: { "Content-Type": "application/json", "Retry-After": "1" },
+          }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+
+    const res = await fetchWithTransientRetry(
+      "https://example.com",
+      () => ({ method: "POST" }),
+      async (ms) => {
+        delays.push(ms);
+      }
+    );
+
+    assert.equal(calls, 2);
+    assert.equal(res.status, 200);
+    assert.deepEqual(delays, [1000]);
+  });
+
+  it("stops after 2 retries on persistent 503 and does not retry permanent 404", async () => {
+    let transientCalls = 0;
+    globalThis.fetch = (async () => {
+      transientCalls++;
+      return new Response(
+        JSON.stringify({ error: { message: "High demand" } }),
+        { status: 503, headers: { "Content-Type": "application/json" } }
+      );
+    }) as typeof fetch;
+
+    const exhaustedRes = await fetchWithTransientRetry(
+      "https://example.com",
+      () => ({ method: "POST" }),
+      async () => {}
+    );
+    assert.equal(transientCalls, 3);
+    assert.equal(exhaustedRes.status, 503);
+
+    let permanentCalls = 0;
+    globalThis.fetch = (async () => {
+      permanentCalls++;
+      return new Response(JSON.stringify({ error: { message: "Not found" } }), {
+        status: 404,
+      });
+    }) as typeof fetch;
+
+    const permRes = await fetchWithTransientRetry(
+      "https://example.com",
+      () => ({ method: "POST" }),
+      async () => {}
+    );
+    assert.equal(permanentCalls, 1);
+    assert.equal(permRes.status, 404);
+    assert.equal(parseRetryAfterMs("3"), 3000);
   });
 });
