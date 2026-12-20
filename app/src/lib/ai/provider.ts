@@ -263,7 +263,11 @@ async function readSafeProviderError(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: { message?: string } };
     const msg = body?.error?.message?.trim();
-    if (msg) return msg.slice(0, 200);
+    if (!msg) return "";
+    if (msg.length <= 200) return msg;
+    const cut = msg.slice(0, 200);
+    const lastSpace = cut.lastIndexOf(" ");
+    return `${(lastSpace > 120 ? cut.slice(0, lastSpace) : cut).trimEnd()}...`;
   } catch {
     // Ignore non-JSON error bodies
   }
