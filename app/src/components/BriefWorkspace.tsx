@@ -1,11 +1,17 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DecisionPriorityRadar } from "@/components/DecisionPriorityRadar";
 import { DeliverablesCard } from "@/components/DeliverablesCard";
 import { EditableListCard } from "@/components/EditableListCard";
 import { EvidenceLedgerCard } from "@/components/EvidenceLedgerCard";
 import { ScopeRippleMap } from "@/components/ScopeRippleMap";
+import {
+  formatElapsedSeconds,
+  getAnalysisStageLabel,
+  getEstimatedTargetSeconds,
+  getRemainingEstimateLabel,
+} from "@/lib/brief/analysis-timer";
 import { formatBriefAsMarkdown } from "@/lib/brief/format-brief";
 import {
   clearDraft,
@@ -69,12 +75,24 @@ export function BriefWorkspace() {
       : null;
 
   const [isLoading, setIsLoading] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [durationHistoryMs, setDurationHistoryMs] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">(
     "idle"
   );
   const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!isLoading) return;
+    const intervalId = window.setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [isLoading]);
 
   function updateDraft(patch: Partial<BriefDraft>) {
     saveDraft({
@@ -109,7 +127,9 @@ export function BriefWorkspace() {
       model: null,
       notice: undefined,
     });
+    setElapsedSec(0);
     setIsLoading(true);
+    const requestStartMs = Date.now();
 
     try {
       const res = await fetch("/api/analyze", {
@@ -134,6 +154,9 @@ export function BriefWorkspace() {
         );
       }
 
+      setDurationHistoryMs((prev) =>
+        [...prev, Date.now() - requestStartMs].slice(-10)
+      );
       updateDraft({
         brief: data.brief,
         mode: data.mode,
@@ -402,12 +425,29 @@ export function BriefWorkspace() {
 
             {isLoading && (
               <div
+                role="status"
+                aria-live="polite"
                 aria-label="Analysing project request"
-                className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs"
+                className="space-y-4 rounded-xl border border-indigo-200 bg-white p-6 shadow-xs"
               >
-                <div className="flex items-center justify-between">
-                  <div className="h-5 w-48 animate-pulse rounded bg-slate-200" />
-                  <div className="h-8 w-28 animate-pulse rounded-lg bg-slate-200" />
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-indigo-600" />
+                    <span className="text-sm font-semibold text-slate-900">
+                      {getAnalysisStageLabel(elapsedSec)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="rounded-md bg-indigo-50 px-2 py-1 font-mono font-semibold text-indigo-700">
+                      {formatElapsedSeconds(elapsedSec)}
+                    </span>
+                    <span className="text-slate-500">
+                      {getRemainingEstimateLabel(
+                        elapsedSec,
+                        getEstimatedTargetSeconds(durationHistoryMs)
+                      )}
+                    </span>
+                  </div>
                 </div>
                 <div className="h-20 w-full animate-pulse rounded-lg bg-slate-100" />
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

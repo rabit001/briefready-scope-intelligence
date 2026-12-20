@@ -15,7 +15,7 @@ interface ProviderConfig {
   model: string;
 }
 
-const DEFAULT_TIMEOUT_MS = 45000;
+const DEFAULT_TIMEOUT_MS = 40000;
 const MAX_TRANSIENT_RETRIES = 2;
 const TRANSIENT_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 
@@ -52,14 +52,19 @@ export async function fetchWithTransientRetry(
   let lastResponse: Response | null = null;
 
   for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
+    const attemptStart = Date.now();
     let res: Response;
     try {
       res = await fetch(url, initFactory());
     } catch (err) {
+      const elapsedMs = Date.now() - attemptStart;
       if (
         err instanceof DOMException &&
         (err.name === "TimeoutError" || err.name === "AbortError")
       ) {
+        console.warn(
+          `[briefready] provider_timeout attempt=${attempt + 1} elapsedMs=${elapsedMs}`
+        );
         throw new Error(
           `The AI provider timed out after ${
             DEFAULT_TIMEOUT_MS / 1000
@@ -68,6 +73,10 @@ export async function fetchWithTransientRetry(
       }
       throw err;
     }
+    const elapsedMs = Date.now() - attemptStart;
+    console.info(
+      `[briefready] provider_response attempt=${attempt + 1} status=${res.status} elapsedMs=${elapsedMs}`
+    );
     if (res.ok || !TRANSIENT_STATUS_CODES.has(res.status)) {
       return res;
     }
@@ -242,6 +251,7 @@ export function buildGeminiRequest(
         generationConfig: {
           temperature: 0.2,
           responseMimeType: "application/json",
+          thinkingConfig: { thinkingBudget: 0 },
         },
       }),
       signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
