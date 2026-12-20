@@ -7,6 +7,7 @@ import { EditableListCard } from "@/components/EditableListCard";
 import { EvidenceLedgerCard } from "@/components/EvidenceLedgerCard";
 import { ScopeRippleMap } from "@/components/ScopeRippleMap";
 import { ScopeCompletenessCard } from "@/components/ScopeCompletenessCard";
+import { GuidedOnboardingCard } from "@/components/GuidedOnboardingCard";
 import {
   formatElapsedSeconds,
   getAnalysisStageLabel,
@@ -299,7 +300,15 @@ export function BriefWorkspace() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
           {/* Left Column: Request Input */}
-          <div className="lg:col-span-5 lg:sticky lg:top-20">
+          <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-4">
+            {!brief && !isLoading && (
+              <GuidedOnboardingCard
+                onLoadSample={() => {
+                  updateDraft({ projectRequest: SAMPLE_REQUESTS[0].text });
+                  setValidationError(null);
+                }}
+              />
+            )}
             <form
               onSubmit={handleAnalyse}
               className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
