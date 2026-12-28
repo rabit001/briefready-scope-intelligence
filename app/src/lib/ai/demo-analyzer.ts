@@ -39,6 +39,7 @@ const MISSING_DECISION_CHECKS: Array<{
   question: string;
   impact: number;
   dependency: number;
+  rationale: string;
   targetArea: string;
   possibleImpact: string;
 }> = [
@@ -48,6 +49,7 @@ const MISSING_DECISION_CHECKS: Array<{
     question: "Who are the distinct user roles (e.g., guests, customers, admins) and what authentication method is required?",
     impact: 5,
     dependency: 5,
+    rationale: "High impact and dependency: auth & role boundaries block database schema, API routes, and UI views.",
     targetArea: "Auth & Access Control",
     possibleImpact: "May require role-based access control, SSO, and separate admin vs. user views.",
   },
@@ -57,6 +59,7 @@ const MISSING_DECISION_CHECKS: Array<{
     question: "What is your target budget range or preferred phasing for an initial MVP?",
     impact: 5,
     dependency: 4,
+    rationale: "High commercial impact: budget constraints directly determine MVP phasing and build-vs-buy choices.",
     targetArea: "Commercial & Phasing",
     possibleImpact: "May require splitting scope into Phase 1 MVP and Phase 2 enhancements.",
   },
@@ -66,6 +69,7 @@ const MISSING_DECISION_CHECKS: Array<{
     question: "Are there fixed launch dates, events, or regulatory deadlines driving the schedule?",
     impact: 4,
     dependency: 4,
+    rationale: "Shapes delivery sequencing: unknown deadlines block sprint planning and integration cutoffs.",
     targetArea: "Delivery Timeline",
     possibleImpact: "May require parallelizing workstreams or deferring non-critical integrations.",
   },
@@ -75,6 +79,7 @@ const MISSING_DECISION_CHECKS: Array<{
     question: "Which payment provider and pricing model (one-time, subscription, invoicing) do you need?",
     impact: 4,
     dependency: 4,
+    rationale: "Blocks checkout, webhook, and invoicing architecture until provider and pricing rules are confirmed.",
     targetArea: "Billing & Payments",
     possibleImpact: "May require webhook handling, invoice PDFs, and subscription state sync.",
   },
@@ -84,6 +89,7 @@ const MISSING_DECISION_CHECKS: Array<{
     question: "Do you have an existing cloud/hosting account (e.g., Vercel, AWS), or should we recommend one?",
     impact: 3,
     dependency: 4,
+    rationale: "Moderate impact, high dependency: blocks CI/CD setup, secrets management, and staging deployment.",
     targetArea: "Infrastructure & DevOps",
     possibleImpact: "May require provisioning cloud accounts, CI/CD pipelines, and environment secrets.",
   },
@@ -93,6 +99,7 @@ const MISSING_DECISION_CHECKS: Array<{
     question: "Will you provide brand guidelines, UI designs, and copy, or should design be included in scope?",
     impact: 3,
     dependency: 3,
+    rationale: "Affects frontend estimation and kickoff readiness if design/copy must be produced in-house.",
     targetArea: "UI/UX & Brand Assets",
     possibleImpact: "May require adding a dedicated UI/UX design sprint before engineering.",
   },
@@ -102,6 +109,7 @@ const MISSING_DECISION_CHECKS: Array<{
     question: "Are there regulatory or data-residency requirements (e.g., GDPR, HIPAA, SOC 2) we must satisfy?",
     impact: 4,
     dependency: 3,
+    rationale: "High risk if discovered late: compliance rules can require audit logs, encryption, and regional hosting.",
     targetArea: "Security & Compliance",
     possibleImpact: "May require audit logging, data-retention controls, and regional hosting.",
   },
@@ -274,6 +282,7 @@ export function analyzeInDemoMode(projectRequest: string): ScopeBrief {
     text: string;
     impact: number;
     dependency: number;
+    rationale?: string;
   }> = [];
   const scopeRipples: Array<{
     source: string;
@@ -288,6 +297,7 @@ export function analyzeInDemoMode(projectRequest: string): ScopeBrief {
         text: check.decision,
         impact: check.impact,
         dependency: check.dependency,
+        rationale: check.rationale,
       });
       scopeRipples.push({
         source: check.decision,

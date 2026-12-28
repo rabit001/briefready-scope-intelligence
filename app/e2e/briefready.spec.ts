@@ -123,6 +123,16 @@ test.describe("BriefReady E2E Workflows", () => {
       page.getByText("Possible impacts only — not approved requirements")
     ).toBeVisible();
 
+    // Interactive Scope Ripple Map source selection & clear
+    const rippleSourceBtn = page.getByRole("button", {
+      name: "Hosting environment and domain ownership",
+      exact: true,
+    });
+    await rippleSourceBtn.click();
+    await expect(rippleSourceBtn).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: /All sources/i }).click();
+    await expect(rippleSourceBtn).toHaveAttribute("aria-pressed", "false");
+
     // Update Impact on second missing decision (3 -> 5 => P15 High)
     const impactSelect = page.getByLabel(
       "Impact for Target launch date for 'quickly'"
@@ -204,6 +214,9 @@ test.describe("BriefReady E2E Workflows", () => {
     await page.locator("#project-request").fill(BAKERY_REQUEST);
     await page.getByRole("button", { name: "Analyse Scope" }).click();
     await expect(page.getByText("Online ordering with Stripe")).toBeVisible();
+    await expect(
+      page.getByText("No downstream scope ripples mapped for this brief yet.")
+    ).toBeVisible();
 
     for (const vp of viewports) {
       await page.setViewportSize(vp);

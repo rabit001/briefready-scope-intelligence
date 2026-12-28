@@ -53,7 +53,12 @@ describe("AIModelOutputSchema", () => {
         { text: "What does 'modern' mean?", evidenceQuote: "modern portal" },
       ],
       missingDecisions: [
-        { text: "Hosting provider", impact: 4, dependency: 5 },
+        {
+          text: "Hosting provider",
+          impact: 4,
+          dependency: 5,
+          rationale: "Blocks CI/CD and domain setup.",
+        },
       ],
       deliverables: ["MVP web app"],
       clientQuestions: ["Who are the user roles?"],

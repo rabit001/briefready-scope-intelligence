@@ -12,6 +12,7 @@ export interface MissingDecisionItem {
   text: string;
   impact: number; // 1-5
   dependency: number; // 1-5
+  rationale?: string;
 }
 
 export type ConflictClassification =

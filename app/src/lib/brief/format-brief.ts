@@ -24,10 +24,12 @@ function formatMissingDecisions(items: MissingDecisionItem[]): string {
     (a, b) => b.impact * b.dependency - a.impact * a.dependency
   );
   return sorted
-    .map(
-      (item) =>
-        `- [Priority ${item.impact * item.dependency} = Impact ${item.impact} × Dependency ${item.dependency}] ${item.text}`
-    )
+    .map((item) => {
+      const rationaleLine = item.rationale
+        ? `\n  - Rationale: ${item.rationale}`
+        : "";
+      return `- [Priority ${item.impact * item.dependency} = Impact ${item.impact} × Dependency ${item.dependency}] ${item.text}${rationaleLine}`;
+    })
     .join("\n");
 }
 

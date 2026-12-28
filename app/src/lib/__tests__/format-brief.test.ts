@@ -27,7 +27,13 @@ describe("formatBriefAsMarkdown", () => {
           },
         ],
         missingDecisions: [
-          { id: "m1", text: "Cloud host", impact: 4, dependency: 5 },
+          {
+            id: "m1",
+            text: "Cloud host",
+            impact: 4,
+            dependency: 5,
+            rationale: "Blocks deployment pipeline.",
+          },
         ],
         scopeRipples: [
           {
@@ -51,6 +57,7 @@ describe("formatBriefAsMarkdown", () => {
     assert.match(md, /> Line 1\n> Line 2/);
     assert.match(md, /Source quote: "Line 1"/);
     assert.match(md, /\[Priority 20 = Impact 4 × Dependency 5\] Cloud host/);
+    assert.match(md, /Rationale: Blocks deployment pipeline\./);
     assert.match(md, /Possible Impacts — Not Approved Requirements/);
     assert.match(md, /- \[x\] Spec doc/);
     assert.match(md, /- \[ \] MVP app/);

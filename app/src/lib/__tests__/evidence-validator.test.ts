@@ -5,6 +5,7 @@ import {
   sanitizeEvidenceItem,
   verifyEvidenceQuote,
 } from "../ai/evidence-validator.ts";
+import { mapModelOutputToScopeBrief } from "../ai/prompt.ts";
 
 describe("evidence-validator", () => {
   it("verifies exact quotation matches", () => {
@@ -90,5 +91,38 @@ describe("evidence-validator", () => {
     for (const missing of brief.missingDecisions) {
       assert.equal("evidenceQuote" in missing, false);
     }
+  });
+
+  it("demotes AI confirmed requirements with fabricated quotes into unclearRequirements", () => {
+    const brief = mapModelOutputToScopeBrief(
+      "Build a booking app for local fitness studios.",
+      {
+        summary: "Booking app.",
+        confirmedRequirements: [
+          {
+            text: "Booking app for fitness studios",
+            evidenceQuote: "booking app for local fitness studios",
+          },
+          {
+            text: "Supports Apple Pay",
+            evidenceQuote: "must support Apple Pay",
+          },
+        ],
+        unclearRequirements: [],
+        missingDecisions: [],
+        deliverables: ["MVP"],
+        clientQuestions: ["Timeline?"],
+      }
+    );
+
+    assert.equal(brief.confirmedRequirements.length, 1);
+    assert.equal(
+      brief.confirmedRequirements[0].text,
+      "Booking app for fitness studios"
+    );
+    assert.equal(brief.unclearRequirements.length, 1);
+    assert.equal(brief.unclearRequirements[0].text, "Supports Apple Pay");
+    assert.equal(brief.unclearRequirements[0].evidenceVerified, false);
+    assert.equal(brief.unclearRequirements[0].evidenceQuote, null);
   });
 });

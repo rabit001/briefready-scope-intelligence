@@ -42,6 +42,7 @@ export const AIModelOutputSchema = z.object({
       text: z.string().trim().min(1),
       impact: z.number().int().min(1).max(5),
       dependency: z.number().int().min(1).max(5),
+      rationale: z.string().trim().min(1).optional(),
     })
   ),
   scopeRipples: z
@@ -87,6 +88,7 @@ export const MissingDecisionItemSchema = z.object({
   text: z.string().trim().min(1),
   impact: z.number().int().min(1).max(5),
   dependency: z.number().int().min(1).max(5),
+  rationale: z.string().optional(),
 });
 
 export const ScopeRippleItemSchema = z.object({
