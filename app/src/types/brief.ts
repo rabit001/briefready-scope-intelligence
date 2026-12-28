@@ -55,8 +55,26 @@ export interface ScopeBrief {
   missingDecisions: MissingDecisionItem[];
   conflicts?: ConflictItem[];
   scopeRipples: ScopeRippleItem[];
+  scopeChanges?: ScopeChangeImpact[];
   deliverables: DeliverableItem[];
   clientQuestions: string[];
+}
+
+export type ScopeChangeDecision = "pending" | "accepted" | "review" | "rejected";
+
+export interface ScopeChangeImpact {
+  id: string;
+  proposedChange: string;
+  summary: string;
+  newOrModifiedRequirements: string[];
+  affectedExistingRequirements: string[];
+  affectedDeliverables: string[];
+  downstreamDependencies: string[];
+  newUnansweredDecisions: MissingDecisionItem[];
+  potentialRisks: string[];
+  clarificationQuestions: string[];
+  decision: ScopeChangeDecision;
+  createdAt: string;
 }
 
 export interface AnalyzeResponse {

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ConflictAnalysisCard } from "@/components/ConflictAnalysisCard";
+import { ScopeChangeSimulator } from "@/components/ScopeChangeSimulator";
 import { DecisionPriorityRadar } from "@/components/DecisionPriorityRadar";
 import { DeliverablesCard } from "@/components/DeliverablesCard";
 import { EditableListCard } from "@/components/EditableListCard";
@@ -33,6 +34,8 @@ import type {
   AnalyzeResponse,
   BriefDraft,
   ScopeBrief,
+  ScopeChangeDecision,
+  ScopeChangeImpact,
 } from "@/types/brief";
 
 const SAMPLE_REQUESTS: Array<{ label: string; text: string }> = [
@@ -223,6 +226,53 @@ export function BriefWorkspace() {
   function updateBrief(patch: Partial<ScopeBrief>) {
     if (!brief) return;
     updateDraft({ brief: { ...brief, ...patch } });
+  }
+
+  function handleAddSimulation(impact: ScopeChangeImpact) {
+    if (!brief) return;
+    updateBrief({
+      scopeChanges: [...(brief.scopeChanges ?? []), impact],
+    });
+  }
+
+  function handleUpdateScopeChangeDecision(
+    id: string,
+    decision: ScopeChangeDecision
+  ) {
+    if (!brief) return;
+    const existing = brief.scopeChanges ?? [];
+    const target = existing.find((c) => c.id === id);
+    if (!target) return;
+
+    const updatedChanges = existing.map((c) =>
+      c.id === id ? { ...c, decision } : c
+    );
+
+    if (decision === "accepted" && target.decision !== "accepted") {
+      const proposedItems = target.newOrModifiedRequirements.map(
+        (text, idx) => ({
+          id: `${target.id}-req-${idx + 1}`,
+          text,
+          evidenceQuote: null,
+          evidenceVerified: false,
+        })
+      );
+      updateBrief({
+        scopeChanges: updatedChanges,
+        unclearRequirements: [...brief.unclearRequirements, ...proposedItems],
+        missingDecisions: [
+          ...brief.missingDecisions,
+          ...target.newUnansweredDecisions,
+        ],
+        clientQuestions: [
+          ...brief.clientQuestions,
+          ...target.clarificationQuestions,
+        ],
+      });
+      return;
+    }
+
+    updateBrief({ scopeChanges: updatedChanges });
   }
 
   const trimmedLength = projectRequest.trim().length;
@@ -694,6 +744,12 @@ export function BriefWorkspace() {
                 <ConflictAnalysisCard conflicts={brief.conflicts ?? []} />
 
                 <ScopeRippleMap ripples={brief.scopeRipples} />
+
+                <ScopeChangeSimulator
+                  brief={brief}
+                  onAddSimulation={handleAddSimulation}
+                  onUpdateDecision={handleUpdateScopeChangeDecision}
+                />
 
                 {/* Deliverables Checklist */}
                 <DeliverablesCard
