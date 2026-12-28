@@ -30,6 +30,10 @@ describe("analyzeInDemoMode", () => {
     assert.ok(brief.missingDecisions.length >= 1);
     assert.ok(brief.missingDecisions[0].impact >= 1);
     assert.ok(brief.missingDecisions[0].dependency >= 1);
+    assert.ok(
+      typeof brief.missingDecisions[0].rationale === "string" &&
+        brief.missingDecisions[0].rationale.length > 0
+    );
     assert.ok(brief.scopeRipples.length >= 1);
     assert.ok(brief.deliverables.length >= 2);
     assert.ok(brief.clientQuestions.length >= 1);

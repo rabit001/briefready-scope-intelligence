@@ -73,8 +73,8 @@ export function DecisionPriorityRadar({
             Missing Decisions &amp; Priority Radar
           </h3>
           <p className="mt-0.5 text-xs text-slate-500">
-            Ranked by Impact (1–5) × Dependency (1–5). No source quotes are
-            fabricated for missing items.
+            Ranked by Impact (1–5) × Dependency (1–5) as a prioritisation aid
+            (not an AI certainty score). No source quotes are fabricated.
           </p>
         </div>
         <span className="inline-flex shrink-0 items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
@@ -136,6 +136,12 @@ export function DecisionPriorityRadar({
                     </svg>
                   </button>
                 </div>
+
+                <p className="mt-1.5 pl-1 text-xs text-slate-600">
+                  <span className="font-medium text-slate-700">Why this priority:</span>{" "}
+                  {item.rationale?.trim() ||
+                    "Prioritisation aid: review impact on scope and downstream dependencies."}
+                </p>
 
                 <div className="mt-2 flex flex-wrap items-center gap-4 pl-1 text-xs text-slate-600">
                   <label className="inline-flex items-center gap-1.5">
