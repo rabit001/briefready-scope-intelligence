@@ -120,6 +120,21 @@ export const ConflictItemSchema = z.object({
   clarificationQuestion: z.string().trim().min(1),
 });
 
+export const ScopeChangeImpactSchema = z.object({
+  id: z.string().min(1),
+  proposedChange: z.string().trim().min(1),
+  summary: z.string().trim().min(1),
+  newOrModifiedRequirements: z.array(z.string()),
+  affectedExistingRequirements: z.array(z.string()),
+  affectedDeliverables: z.array(z.string()),
+  downstreamDependencies: z.array(z.string()),
+  newUnansweredDecisions: z.array(MissingDecisionItemSchema),
+  potentialRisks: z.array(z.string()),
+  clarificationQuestions: z.array(z.string()),
+  decision: z.enum(["pending", "accepted", "review", "rejected"]),
+  createdAt: z.string(),
+});
+
 export const ScopeBriefSchema = z.object({
   originalRequest: z.string().min(1),
   summary: z.string(),
@@ -130,6 +145,7 @@ export const ScopeBriefSchema = z.object({
   missingDecisions: z.array(MissingDecisionItemSchema),
   conflicts: z.array(ConflictItemSchema).optional(),
   scopeRipples: z.array(ScopeRippleItemSchema),
+  scopeChanges: z.array(ScopeChangeImpactSchema).optional(),
   deliverables: z.array(DeliverableItemSchema),
   clientQuestions: z.array(z.string()),
 });
@@ -142,6 +158,33 @@ export const BriefDraftSchema = z.object({
   model: z.string().nullable(),
   notice: z.string().optional(),
   updatedAt: z.string(),
+});
+
+export const SimulateChangeRequestSchema = z.object({
+  proposedChange: z
+    .string({ error: "Proposed change must be text." })
+    .trim()
+    .min(5, "Please enter at least 5 characters describing the proposed change.")
+    .max(2000, "Proposed change must be 2,000 characters or fewer."),
+  brief: ScopeBriefSchema,
+});
+
+export const AISimulateChangeOutputSchema = z.object({
+  summary: z.string().trim().min(1),
+  newOrModifiedRequirements: NonEmptyStringArraySchema.min(1),
+  affectedExistingRequirements: z.array(z.string().trim().min(1)),
+  affectedDeliverables: z.array(z.string().trim().min(1)),
+  downstreamDependencies: z.array(z.string().trim().min(1)),
+  newUnansweredDecisions: z.array(
+    z.object({
+      text: z.string().trim().min(1),
+      impact: z.number().int().min(1).max(5),
+      dependency: z.number().int().min(1).max(5),
+      rationale: z.string().trim().min(1).optional(),
+    })
+  ),
+  potentialRisks: z.array(z.string().trim().min(1)),
+  clarificationQuestions: NonEmptyStringArraySchema.min(1),
 });
 
 export type AnalyzeRequestInput = z.infer<typeof AnalyzeRequestSchema>;

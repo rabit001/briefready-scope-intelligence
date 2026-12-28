@@ -218,6 +218,7 @@ test.describe("BriefReady E2E Workflows", () => {
       page.getByText("No downstream scope ripples mapped for this brief yet.")
     ).toBeVisible();
 
+    await page.setViewportSize({ width: 320, height: 700 });
     for (const vp of viewports) {
       await page.setViewportSize(vp);
       const overflow = await page.evaluate(
@@ -225,5 +226,78 @@ test.describe("BriefReady E2E Workflows", () => {
       );
       expect(overflow, `Overflow at ${vp.width}x${vp.height}`).toBe(false);
     }
+  });
+
+  test("H. Scope Change Simulator simulates a change and supports Accept Change", async ({
+    page,
+  }) => {
+    await page.route("**/api/analyze", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(VALID_ANALYSIS_RESPONSE),
+      });
+    });
+    await page.route("**/api/simulate-change", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          mode: "ai",
+          provider: "groq",
+          impact: {
+            id: "change-1",
+            proposedChange: "Add real-time order tracking",
+            summary: "Adds live tracking requirements and backend events.",
+            newOrModifiedRequirements: ["[Proposed] Add real-time order tracking"],
+            affectedExistingRequirements: ["Display bakery products to customers"],
+            affectedDeliverables: ["Bakery product showcase MVP"],
+            downstreamDependencies: ["Possible impact: Real-time status API"],
+            newUnansweredDecisions: [
+              {
+                id: "change-miss-1",
+                text: "Order status update source",
+                impact: 4,
+                dependency: 4,
+                rationale: "Blocks tracking UI and API.",
+              },
+            ],
+            potentialRisks: ["Scope expansion"],
+            clarificationQuestions: ["Who updates order status?"],
+            decision: "pending",
+            createdAt: "2026-12-28T00:00:00.000Z",
+          },
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await page.locator("#project-request").fill(BAKERY_REQUEST);
+    await page.getByRole("button", { name: "Analyse Scope" }).click();
+    await expect(page.getByText("Scope Change Simulator")).toBeVisible();
+
+    await page
+      .getByLabel("Proposed scope change")
+      .fill("Add real-time order tracking");
+    await page.getByRole("button", { name: "Simulate Change" }).click();
+
+    await expect(
+      page.getByText("Adds live tracking requirements and backend events.")
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Accept Change" }).click();
+    await expect(page.getByText("Status: accepted")).toBeVisible();
+    await expect(
+      page.getByLabel(
+        "Unclear Requirements: [Proposed] Add real-time order tracking"
+      )
+    ).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText("Status: accepted")).toBeVisible();
+    await expect(
+      page.getByLabel(
+        "Unclear Requirements: [Proposed] Add real-time order tracking"
+      )
+    ).toBeVisible();
   });
 });
