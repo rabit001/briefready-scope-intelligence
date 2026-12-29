@@ -21,9 +21,12 @@ export function ScopeChangeSimulator({
   const [proposedChange, setProposedChange] = useState("");
   const [isSimulating, setIsSimulating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const simulations = brief.scopeChanges ?? [];
-  const impact = simulations.length > 0 ? simulations[simulations.length - 1] : null;
+  const impact =
+    (selectedId ? simulations.find((s) => s.id === selectedId) : undefined) ??
+    (simulations.length > 0 ? simulations[simulations.length - 1] : null);
 
   async function handleSimulate(e: React.FormEvent) {
     e.preventDefault();
@@ -50,6 +53,7 @@ export function ScopeChangeSimulator({
         throw new Error(data.error || `Simulation failed (${res.status}).`);
       }
       onAddSimulation(data.impact);
+      setSelectedId(data.impact.id);
       setProposedChange("");
     } catch (err) {
       setError(
@@ -107,6 +111,40 @@ export function ScopeChangeSimulator({
         <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
           {error}
         </p>
+      )}
+
+      {simulations.length > 0 && (
+        <div className="mt-4" aria-label="Scope Change History">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Simulation History ({simulations.length})
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {simulations.map((item) => {
+              const isSelected = item.id === impact?.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedId(item.id)}
+                    className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-left text-xs transition ${
+                      isSelected
+                        ? "border-indigo-600 bg-indigo-50 text-indigo-900"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
+                    }`}
+                  >
+                    <span className="max-w-[200px] truncate font-medium">
+                      {item.proposedChange}
+                    </span>
+                    <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-700">
+                      {item.decision}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
 
       {impact && (

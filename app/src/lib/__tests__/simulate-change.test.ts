@@ -112,4 +112,45 @@ describe("Scope Change Simulator", () => {
     const invalidResult = BriefDraftSchema.safeParse(invalidDraft);
     assert.equal(invalidResult.success, false);
   });
+
+  it("maintains multiple sequential simulations and isolates decision updates", () => {
+    const brief = analyzeInDemoMode(
+      "Build a modern website for our bakery with product listings."
+    );
+    const sim1 = {
+      ...simulateChangeInDemoMode("Add real-time order tracking", brief),
+      id: "sim-1",
+      decision: "accepted" as const,
+    };
+    const sim2 = {
+      ...simulateChangeInDemoMode("Add loyalty points program", brief),
+      id: "sim-2",
+      decision: "review" as const,
+    };
+    const sim3 = {
+      ...simulateChangeInDemoMode("Add cryptocurrency checkout", brief),
+      id: "sim-3",
+      decision: "rejected" as const,
+    };
+
+    const history = [sim1, sim2, sim3];
+    const updatedHistory = history.map((item) =>
+      item.id === "sim-2" ? { ...item, decision: "accepted" as const } : item
+    );
+
+    assert.equal(updatedHistory[0].decision, "accepted");
+    assert.equal(updatedHistory[1].decision, "accepted");
+    assert.equal(updatedHistory[2].decision, "rejected");
+
+    const parsed = BriefDraftSchema.safeParse({
+      projectRequest: brief.originalRequest,
+      brief: { ...brief, scopeChanges: updatedHistory },
+      mode: "demo",
+      provider: "demo",
+      model: "deterministic-demo",
+      updatedAt: "2026-12-28T00:00:00.000Z",
+    });
+    assert.equal(parsed.success, true);
+    assert.equal(parsed.data?.brief?.scopeChanges?.length, 3);
+  });
 });
