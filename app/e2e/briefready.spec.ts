@@ -228,7 +228,7 @@ test.describe("BriefReady E2E Workflows", () => {
     }
   });
 
-  test("H. Scope Change Simulator simulates a change and supports Accept Change", async ({
+  test("H. Scope Change Simulator persists multi-simulation history and decisions across reload", async ({
     page,
   }) => {
     await page.route("**/api/analyze", async (route) => {
@@ -238,7 +238,10 @@ test.describe("BriefReady E2E Workflows", () => {
         body: JSON.stringify(VALID_ANALYSIS_RESPONSE),
       });
     });
+    let simCount = 0;
     await page.route("**/api/simulate-change", async (route) => {
+      simCount += 1;
+      const body = route.request().postDataJSON() as { proposedChange: string };
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -246,24 +249,24 @@ test.describe("BriefReady E2E Workflows", () => {
           mode: "ai",
           provider: "groq",
           impact: {
-            id: "change-1",
-            proposedChange: "Add real-time order tracking",
-            summary: "Adds live tracking requirements and backend events.",
-            newOrModifiedRequirements: ["[Proposed] Add real-time order tracking"],
+            id: `change-${simCount}`,
+            proposedChange: body.proposedChange,
+            summary: `Summary for ${body.proposedChange}`,
+            newOrModifiedRequirements: [`[Proposed] ${body.proposedChange}`],
             affectedExistingRequirements: ["Display bakery products to customers"],
             affectedDeliverables: ["Bakery product showcase MVP"],
             downstreamDependencies: ["Possible impact: Real-time status API"],
             newUnansweredDecisions: [
               {
-                id: "change-miss-1",
-                text: "Order status update source",
+                id: `change-miss-${simCount}`,
+                text: `Decision for ${body.proposedChange}`,
                 impact: 4,
                 dependency: 4,
                 rationale: "Blocks tracking UI and API.",
               },
             ],
             potentialRisks: ["Scope expansion"],
-            clarificationQuestions: ["Who updates order status?"],
+            clarificationQuestions: [`Question for ${body.proposedChange}?`],
             decision: "pending",
             createdAt: "2026-12-28T00:00:00.000Z",
           },
@@ -276,28 +279,71 @@ test.describe("BriefReady E2E Workflows", () => {
     await page.getByRole("button", { name: "Analyse Scope" }).click();
     await expect(page.getByText("Scope Change Simulator")).toBeVisible();
 
+    // 1. Simulate and Accept
     await page
       .getByLabel("Proposed scope change")
       .fill("Add real-time order tracking");
     await page.getByRole("button", { name: "Simulate Change" }).click();
-
     await expect(
-      page.getByText("Adds live tracking requirements and backend events.")
+      page.getByText("Summary for Add real-time order tracking")
     ).toBeVisible();
     await page.getByRole("button", { name: "Accept Change" }).click();
     await expect(page.getByText("Status: accepted")).toBeVisible();
+
+    // 2. Simulate and Send for Review
+    await page
+      .getByLabel("Proposed scope change")
+      .fill("Add loyalty points program");
+    await page.getByRole("button", { name: "Simulate Change" }).click();
     await expect(
-      page.getByLabel(
-        "Unclear Requirements: [Proposed] Add real-time order tracking"
-      )
+      page.getByText("Summary for Add loyalty points program")
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Send for Review" }).click();
+    await expect(page.getByText("Status: review")).toBeVisible();
+
+    // 3. Simulate and Reject
+    await page
+      .getByLabel("Proposed scope change")
+      .fill("Add cryptocurrency checkout");
+    await page.getByRole("button", { name: "Simulate Change" }).click();
+    await expect(
+      page.getByText("Summary for Add cryptocurrency checkout")
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Reject Change" }).click();
+    await expect(page.getByText("Status: rejected")).toBeVisible();
+
+    // Reload and verify all 3 remain in history with their statuses
+    await page.reload();
+    await expect(page.getByText("Simulation History (3)")).toBeVisible();
+    const historyList = page.getByLabel("Scope Change History");
+    await expect(
+      historyList.getByRole("button", { name: /Add real-time order tracking.*accepted/i })
+    ).toBeVisible();
+    await expect(
+      historyList.getByRole("button", { name: /Add loyalty points program.*review/i })
+    ).toBeVisible();
+    await expect(
+      historyList.getByRole("button", { name: /Add cryptocurrency checkout.*rejected/i })
     ).toBeVisible();
 
-    await page.reload();
-    await expect(page.getByText("Status: accepted")).toBeVisible();
+    // Inspect second simulation and update its decision; verify others unchanged and no duplicate requirements
+    await historyList
+      .getByRole("button", { name: /Add loyalty points program/i })
+      .click();
+    await expect(
+      page.getByText("Summary for Add loyalty points program")
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Accept Change" }).click();
+    await expect(
+      historyList.getByRole("button", { name: /Add loyalty points program.*accepted/i })
+    ).toBeVisible();
+    await expect(
+      historyList.getByRole("button", { name: /Add cryptocurrency checkout.*rejected/i })
+    ).toBeVisible();
     await expect(
       page.getByLabel(
         "Unclear Requirements: [Proposed] Add real-time order tracking"
       )
-    ).toBeVisible();
+    ).toHaveCount(1);
   });
 });
